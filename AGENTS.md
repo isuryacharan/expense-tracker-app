@@ -32,6 +32,13 @@ Play Store release, no iOS version, no backend, no login.
 - Drift on SQLite3MultipleCiphers (set under `hooks` in `pubspec.yaml`), which replaced SQLCipher in
   Drift's docs. The key is in flutter_secure_storage
 - Charts are plain widgets, so there is no chart package
+- The look is our own, in `lib/ui`: glass panels, bubbles, sheets, pages and text styles. Material
+  is only the plumbing (routes, text fields), so don't use its visible widgets or `Icons`. The
+  approved design is `design/prototype/index.html`
+- Bubbles are drawn by `shaders/bubble.frag` and moved by `lib/ui/bubble_field.dart`. The movement
+  must come to rest, to save battery
+- Inter Tight (OFL) and Phosphor icons (MIT) are bundled in `assets/fonts`. A new icon only needs its
+  code point in `lib/ui/app_icons.dart`
 - Category model: MiniLM (Apache-2.0, frozen) run by flutter_onnxruntime, plus a small layer in Dart
   (`lib/categories`) that learns from the owner's choices. `tool/category_model/train.py` makes the
   files in `assets/category_model`. Run it again after changing `names.txt` or the `Category` enum
