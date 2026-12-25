@@ -58,6 +58,9 @@ class _Body {
   double growth = 0;
   double target = 0;
 
+  /// Seconds until it starts to grow, so that new ones pop up one after another.
+  double wait = 0;
+
   /// The size that the label was laid out for.
   double labelRadius = 1;
   Offset stretch = Offset.zero;
@@ -85,6 +88,10 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
   int _stillFrames = 0;
 
   _Body? _held;
+
+  /// The bubble whose page is open. It bounces when the page has shrunk back into it.
+  _Body? _opened;
+  Animation<double>? _cover;
   Offset _finger = Offset.zero;
   Offset _grip = Offset.zero;
 
@@ -95,6 +102,24 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final cover = ModalRoute.of(context)?.secondaryAnimation;
+    if (cover == _cover) return;
+    _cover?.removeStatusListener(_onCover);
+    _cover = cover?..addStatusListener(_onCover);
+  }
+
+  void _onCover(AnimationStatus status) {
+    final body = _opened;
+    if (status != AnimationStatus.dismissed || body == null) return;
+    _opened = null;
+    if (!_bodies.contains(body)) return;
+    body.growth += 260;
+    _wake();
+  }
+
+  @override
   void didUpdateWidget(BubbleField oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_size != Size.zero) _update();
@@ -102,6 +127,7 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
 
   @override
   void dispose() {
+    _cover?.removeStatusListener(_onCover);
     bubbleProgram.removeListener(_frames.next);
     _ticker.dispose();
     for (final body in _bodies) {
@@ -129,6 +155,7 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
         final angle = index * 2.4;
         final distance = 14 + 26 * sqrt(index);
         body = _Body(bubble, _size.center(Offset(cos(angle), sin(angle)) * distance));
+        body.wait = index * 0.05;
         _bodies.add(body);
       }
       body.data = bubble;
@@ -182,7 +209,9 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
       moved = max(moved, (_bodies[index].position - position).distance);
       moved = max(moved, (_bodies[index].radius - radius).abs());
     }
-    _stillFrames = moved < 0.06 && _held == null ? _stillFrames + 1 : 0;
+    _stillFrames = moved < 0.06 && _held == null && _bodies.every((body) => body.wait <= 0)
+        ? _stillFrames + 1
+        : 0;
     if (_removeGone()) setState(() {});
     _frames.next();
     if (_stillFrames > 12 || (_calm > 9 && _held == null)) _ticker.stop();
@@ -226,20 +255,24 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
 
   void _step(double dt) {
     if (_held == null) _calm += dt;
-    final drag = 1.6 + _calm * _calm * 0.9;
+    final drag = 1.2 + _calm * _calm * 0.8;
     final middle = _size.center(Offset.zero);
     for (final body in _bodies) {
-      body.growth += ((body.target - body.radius) * 130 - body.growth * 17) * dt;
+      if (body.wait > 0) {
+        body.wait -= dt;
+        continue;
+      }
+      body.growth += ((body.target - body.radius) * 170 - body.growth * 11) * dt;
       body.radius = max(0, body.radius + body.growth * dt);
       if (body == _held) {
         body.velocity = (_finger - body.position) * 16;
       } else {
         final pull = middle - body.position;
-        body.velocity += Offset(pull.dx * 2.2, pull.dy * 3.4) * dt;
+        body.velocity += Offset(pull.dx * 3.2, pull.dy * 4.6) * dt;
         body.velocity *= max(0, 1 - drag * dt);
       }
       body.position += body.velocity * dt;
-      body.stretchSpeed += (body.stretch * -260 - body.stretchSpeed * 14) * dt;
+      body.stretchSpeed += (body.stretch * -250 - body.stretchSpeed * 9) * dt;
       body.stretch += body.stretchSpeed * dt;
       // Many bumps in a row add up.
       final stretch = body.stretch.distance;
@@ -279,10 +312,10 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
     final relative = b.velocity - a.velocity;
     final speed = relative.dx * direction.dx + relative.dy * direction.dy;
     if (speed >= 0) return;
-    final push = -speed * 1.35;
+    final push = -speed * 1.7;
     a.velocity -= direction * (push * partA);
     b.velocity += direction * (push * partB);
-    final bump = (-speed / 1300).clamp(0.0, 0.2) * 22;
+    final bump = (-speed / 1300).clamp(0.0, 0.2) * 28;
     if (bump < 0.2) return;
     a.stretchSpeed += direction * bump;
     b.stretchSpeed -= direction * bump;
@@ -294,17 +327,17 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
     var Offset(dx: vx, dy: vy) = body.velocity;
     if (dx < edge) {
       dx = edge;
-      vx = vx.abs() * 0.5;
+      vx = vx.abs() * 0.75;
     } else if (dx > _size.width - edge) {
       dx = _size.width - edge;
-      vx = -vx.abs() * 0.5;
+      vx = -vx.abs() * 0.75;
     }
     if (dy < edge) {
       dy = edge;
-      vy = vy.abs() * 0.45;
+      vy = vy.abs() * 0.7;
     } else if (dy > _size.height - edge) {
       dy = _size.height - edge;
-      vy = -vy.abs() * 0.45;
+      vy = -vy.abs() * 0.7;
     }
     body
       ..position = Offset(dx, dy)
@@ -341,6 +374,7 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
 
   void _open(_Body body) {
     HapticFeedback.selectionClick();
+    _opened = body;
     final box = context.findRenderObject()! as RenderBox;
     widget.onOpen(body.data, box.localToGlobal(body.position), body.radius);
   }
@@ -549,7 +583,7 @@ class BubbleLabel extends StatelessWidget {
                         amount,
                         style: AppText.amount.copyWith(
                           color: color,
-                          fontSize: (radius * 0.29).clamp(13, 24),
+                          fontSize: (radius * 0.265).clamp(12, 21),
                           fontWeight: FontWeight.w700,
                           height: 1.15,
                           letterSpacing: -0.6,
@@ -570,7 +604,7 @@ class BubbleLabel extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppText.small.copyWith(
                         color: color.withValues(alpha: 0.94),
-                        fontSize: 13,
+                        fontSize: 12,
                         height: 1.15,
                         fontWeight: FontWeight.w600,
                       ),

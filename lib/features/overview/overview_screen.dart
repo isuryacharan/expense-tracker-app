@@ -38,7 +38,7 @@ class OverviewScreen extends StatefulWidget {
   State<OverviewScreen> createState() => _OverviewScreenState();
 }
 
-class _OverviewScreenState extends State<OverviewScreen> {
+class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProviderStateMixin {
   static const _chartMonths = 6;
   static const _headerHeight = 178.0;
 
@@ -51,11 +51,16 @@ class _OverviewScreenState extends State<OverviewScreen> {
   /// 0 while the drawer only peeks out, 1 when it is open.
   final _opened = ValueNotifier<double>(0);
 
+  /// Runs when the drawer reaches an end, which it can't pass by itself.
+  late final _knock = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+  double _knockSize = 0;
+
   /// Null follows the current month, even when the app stays open into a new one.
   DateTime? _chosenMonth;
 
   @override
   void dispose() {
+    _knock.dispose();
     _drawer.dispose();
     _opened.dispose();
     super.dispose();
@@ -150,42 +155,50 @@ class _OverviewScreenState extends State<OverviewScreen> {
               bottom: -_overhang,
               child: NotificationListener<DraggableScrollableNotification>(
                 onNotification: (notification) {
-                  _opened.value = ((notification.extent - peek) / (open - peek)).clamp(0, 1);
+                  _onDrawerMoved((notification.extent - peek) / (open - peek));
                   return false;
                 },
-                child: DraggableScrollableSheet(
-                  controller: _drawer,
-                  initialChildSize: peek,
-                  minChildSize: peek,
-                  maxChildSize: open,
-                  snap: true,
-                  builder: (context, scroll) => ValueListenableBuilder(
-                    valueListenable: _opened,
-                    builder: (_, opened, child) => Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      // Only blurs once there are bubbles behind it.
-                      child: Glass(
-                        radius: 34,
-                        blur: true,
-                        isBlurring: opened > 0.01,
-                        // Denser when raised, so the bubbles behind don't disturb the text.
-                        color: Color.lerp(
-                          colors.fill,
-                          colors.surface.withValues(alpha: 0.84),
-                          opened,
+                child: AnimatedBuilder(
+                  animation: _knock,
+                  builder: (_, child) => Transform.translate(
+                    offset: Offset(0, _knock.isAnimating ? _knockOffset : 0),
+                    child: child,
+                  ),
+                  child: DraggableScrollableSheet(
+                    controller: _drawer,
+                    initialChildSize: peek,
+                    minChildSize: peek,
+                    maxChildSize: open,
+                    snap: true,
+                    builder: (context, scroll) => ValueListenableBuilder(
+                      valueListenable: _opened,
+                      builder: (_, opened, child) => Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        // Only blurs once there are bubbles behind it.
+                        child: Glass(
+                          radius: 34,
+                          blur: true,
+                          isBlurring: opened > 0.01,
+                          // Denser when raised, so the bubbles behind don't disturb the text.
+                          color: Color.lerp(
+                            colors.fill,
+                            colors.surface.withValues(alpha: 0.84),
+                            opened,
+                          ),
+                          child: child!,
                         ),
-                        child: child!,
                       ),
-                    ),
-                    child: ListView(
-                      controller: scroll,
-                      padding: EdgeInsets.fromLTRB(
-                        16,
-                        0,
-                        16,
-                        tabsHeight + tabsMargin * 2 + safe.bottom + 12 + _overhang,
+                      child: ListView(
+                        controller: scroll,
+                        physics: const ClampingScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          0,
+                          16,
+                          tabsHeight + tabsMargin * 2 + safe.bottom + 12 + _overhang,
+                        ),
+                        children: _details(month, currentMonth, months, summary, open),
                       ),
-                      children: _details(month, currentMonth, months, summary, open),
                     ),
                   ),
                 ),
@@ -196,6 +209,18 @@ class _OverviewScreenState extends State<OverviewScreen> {
       },
     );
   }
+
+  void _onDrawerMoved(double extent) {
+    final opened = extent.clamp(0.0, 1.0);
+    final before = _opened.value;
+    _opened.value = opened;
+    if (opened == before || (opened > 0.001 && opened < 0.999)) return;
+    _knockSize = opened > 0.5 ? -9 : 9;
+    _knock.forward(from: 0);
+  }
+
+  /// A swing that dies down.
+  double get _knockOffset => _knockSize * exp(-4.5 * _knock.value) * sin(_knock.value * pi * 3);
 
   void _moveDrawer(double size) =>
       _drawer.animateTo(size, duration: const Duration(milliseconds: 520), curve: appCurve);
@@ -409,7 +434,7 @@ class _Header extends StatelessWidget {
     final colors = AppColors.of(context);
     final account = controller.accountFilterLabel;
     final review = summary.needsReview;
-    final small = AppText.body.copyWith(fontSize: 15, height: 1.3, color: colors.soft);
+    final small = AppText.body.copyWith(fontSize: 13.5, height: 1.3, color: colors.soft);
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.15,
       child: Column(

@@ -71,7 +71,7 @@ class _CategoryOptionsState extends State<_CategoryOptions> {
         child: Text(
           heading,
           style: AppText.small.copyWith(
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
             color: AppColors.of(context).soft,
           ),
@@ -128,7 +128,7 @@ class CategoryOption extends StatelessWidget {
               category.label,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: AppText.row.copyWith(fontSize: 14.5, height: 1.15),
+              style: AppText.row.copyWith(fontSize: 13.5, height: 1.15),
             ),
           ),
           if (isSelected) const Icon(AppIcons.checkBold, size: 16),

@@ -5,6 +5,7 @@ import 'app_colors.dart';
 import 'app_icons.dart';
 import 'app_theme.dart';
 import 'glass.dart';
+import 'springs.dart';
 
 /// How far below the status bar a page's content starts, next to or under its buttons.
 const pageTop = 10.0;
@@ -168,18 +169,22 @@ class AppRoute<T> extends PageRouteBuilder<T> {
   AppRoute(Widget page)
     : super(
         pageBuilder: (_, _, _) => page,
-        transitionDuration: const Duration(milliseconds: 420),
-        reverseTransitionDuration: const Duration(milliseconds: 280),
+        transitionDuration: const Duration(milliseconds: 620),
+        reverseTransitionDuration: const Duration(milliseconds: 260),
         transitionsBuilder: (_, animation, _, child) {
-          final curved = CurvedAnimation(
+          final motion = CurvedAnimation(
             parent: animation,
-            curve: appCurve,
+            curve: gentle,
             reverseCurve: Curves.easeInCubic,
           );
           return FadeTransition(
-            opacity: curved,
+            opacity: CurvedAnimation(
+              parent: animation,
+              curve: const Interval(0, 0.35),
+              reverseCurve: Curves.easeIn,
+            ),
             child: SlideTransition(
-              position: Tween(begin: const Offset(0, 0.05), end: Offset.zero).animate(curved),
+              position: Tween(begin: const Offset(0, 0.09), end: Offset.zero).animate(motion),
               child: child,
             ),
           );

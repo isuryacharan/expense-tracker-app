@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_theme.dart';
 import 'glass.dart';
+import 'springs.dart';
 
 /// Asks something from the bottom of the screen. Returns null when it is closed.
 Future<T?> showAppSheet<T>(
@@ -18,9 +19,9 @@ Future<T?> showAppSheet<T>(
   elevation: 0,
   barrierColor: const Color(0x80000000),
   sheetAnimationStyle: const AnimationStyle(
-    duration: Duration(milliseconds: 460),
+    duration: Duration(milliseconds: 640),
     reverseDuration: Duration(milliseconds: 260),
-    curve: appCurve,
+    curve: gentle,
   ),
   builder: (context) => AppSheet(title: title, text: text, children: children(context)),
 );

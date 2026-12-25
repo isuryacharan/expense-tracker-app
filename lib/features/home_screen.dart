@@ -8,6 +8,7 @@ import '../ui/app_icons.dart';
 import '../ui/app_page.dart';
 import '../ui/app_theme.dart';
 import '../ui/glass.dart';
+import '../ui/springs.dart';
 import 'accounts/accounts_screen.dart';
 import 'overview/overview_screen.dart';
 import 'transactions/transaction_list_controller.dart';
@@ -109,10 +110,11 @@ class _TabEntrance extends StatefulWidget {
 class _TabEntranceState extends State<_TabEntrance> with SingleTickerProviderStateMixin {
   late final _entrance = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 460),
+    duration: const Duration(milliseconds: 680),
     value: 1,
   );
-  late final _curved = CurvedAnimation(parent: _entrance, curve: appCurve);
+  late final _fade = CurvedAnimation(parent: _entrance, curve: const Interval(0, 0.4));
+  late final _rise = CurvedAnimation(parent: _entrance, curve: gentle);
 
   @override
   void didUpdateWidget(_TabEntrance oldWidget) {
@@ -122,16 +124,17 @@ class _TabEntranceState extends State<_TabEntrance> with SingleTickerProviderSta
 
   @override
   void dispose() {
-    _curved.dispose();
+    _fade.dispose();
+    _rise.dispose();
     _entrance.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => FadeTransition(
-    opacity: _curved,
+    opacity: _fade,
     child: SlideTransition(
-      position: _curved.drive(Tween(begin: const Offset(0, 0.025), end: Offset.zero)),
+      position: _rise.drive(Tween(begin: const Offset(0, 0.05), end: Offset.zero)),
       child: widget.child,
     ),
   );
@@ -164,13 +167,10 @@ class HomeTabs extends StatelessWidget {
         height: tabsHeight - 10,
         child: Stack(
           children: [
-            AnimatedAlign(
-              alignment: Alignment(selected - 1, 0),
-              duration: const Duration(milliseconds: 460),
-              curve: appCurve,
-              child: SizedBox(
-                width: 88,
-                height: double.infinity,
+            Positioned.fill(
+              child: SlidingHighlight(
+                count: _tabs.length,
+                selected: selected,
                 child: CustomPaint(
                   painter: GlassPainter(
                     colors,
@@ -203,7 +203,7 @@ class HomeTabs extends StatelessWidget {
                               label,
                               maxLines: 1,
                               style: AppText.small.copyWith(
-                                fontSize: 12.5,
+                                fontSize: 11.5,
                                 height: 1.2,
                                 fontWeight: FontWeight.w600,
                                 color: index == selected ? colors.ink : colors.soft,

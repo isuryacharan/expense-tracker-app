@@ -123,7 +123,7 @@ class _CategoryGround extends StatelessWidget {
     // In light mode it ends with the header, because the rows below have dark text.
     final stops = colors.isDark
         ? const [0.0, 0.22, 0.6]
-        : [0.0, (safeTop + 220) / height, (safeTop + 330) / height];
+        : [0.0, (safeTop + 202) / height, (safeTop + 308) / height];
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -176,7 +176,7 @@ class _Header extends StatelessWidget {
             Icon(category.icon, size: 34, color: color),
             const SizedBox(height: 10),
             Semantics(header: true, child: Text(category.name, style: AppText.heading)),
-            RollingAmount(formatTotal(minor)),
+            RollingAmount(formatTotal(minor), style: AppText.pageAmount),
             Text(
               '${count == 1 ? '1 payment' : '$count payments'} in '
               '${monthTitle(month, DateTime.now())}',

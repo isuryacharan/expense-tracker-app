@@ -7,26 +7,37 @@ abstract final class AppText {
   static const _figures = [FontFeature.tabularFigures()];
 
   static const title = TextStyle(
-    fontSize: 34,
+    fontSize: 30,
     height: 1.1,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.7,
   );
   static const heading = TextStyle(
-    fontSize: 20,
+    fontSize: 18,
     height: 1.2,
     fontWeight: FontWeight.w700,
     letterSpacing: -0.25,
   );
-  static const row = TextStyle(fontSize: 16, height: 1.3, fontWeight: FontWeight.w600);
-  static const small = TextStyle(fontSize: 13.5, height: 1.35, fontWeight: FontWeight.w500);
-  static const body = TextStyle(fontSize: 15.5, height: 1.4, fontWeight: FontWeight.w500);
+  static const row = TextStyle(fontSize: 14.5, height: 1.3, fontWeight: FontWeight.w600);
+  static const small = TextStyle(fontSize: 12.5, height: 1.35, fontWeight: FontWeight.w500);
+  static const body = TextStyle(fontSize: 14, height: 1.4, fontWeight: FontWeight.w500);
   static const amount = TextStyle(
-    fontSize: 16,
+    fontSize: 14.5,
     height: 1.3,
     fontWeight: FontWeight.w600,
     fontFeatures: _figures,
   );
+
+  /// At the top of other pages than Overview.
+  static const pageAmount = TextStyle(
+    fontSize: 46,
+    height: 1.15,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -1.6,
+    fontFeatures: _figures,
+  );
+
+  /// Only for the total on Overview.
   static const bigAmount = TextStyle(
     fontSize: 56,
     height: 1.15,

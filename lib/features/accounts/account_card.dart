@@ -6,6 +6,7 @@ import '../../parsing/parsed_transaction.dart';
 import '../../ui/app_icons.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/rolling_amount.dart';
+import '../../ui/springs.dart';
 import '../transactions/transaction_format.dart';
 import '../transactions/transaction_rows.dart';
 
@@ -71,14 +72,14 @@ class _AccountCardState extends State<AccountCard> {
         onLongPress: widget.onLongPress,
         child: TweenAnimationBuilder(
           tween: Tween(end: _tilt),
-          duration: Duration(milliseconds: _tilt == Offset.zero ? 600 : 160),
-          curve: _tilt == Offset.zero ? appCurve : Curves.easeOut,
+          duration: Duration(milliseconds: _tilt == Offset.zero ? 900 : 160),
+          curve: _tilt == Offset.zero ? lively : Curves.easeOut,
           builder: (context, tilt, child) => Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()
               ..setEntry(3, 2, 0.0011)
-              ..rotateX(-tilt.dy * 0.1)
-              ..rotateY(tilt.dx * 0.1),
+              ..rotateX(-tilt.dy * 0.14)
+              ..rotateY(tilt.dx * 0.14),
             child: _surface(tilt, child!),
           ),
           child: _content(),
@@ -119,7 +120,7 @@ class _AccountCardState extends State<AccountCard> {
     final owed = account.owedMinor;
     final limit = account.creditLimitMinor;
     final isCard = account.type == AccountType.creditCard;
-    final soft = AppText.small.copyWith(fontSize: 14, color: const Color(0xDEFFFFFF));
+    final soft = AppText.small.copyWith(fontSize: 13, color: const Color(0xDEFFFFFF));
     return DefaultTextStyle.merge(
       style: const TextStyle(color: Colors.white),
       child: Padding(
@@ -153,7 +154,7 @@ class _AccountCardState extends State<AccountCard> {
             else
               RollingAmount(
                 formatTotal(balance.minor),
-                style: AppText.bigAmount.copyWith(fontSize: 34, letterSpacing: -1),
+                style: AppText.pageAmount.copyWith(fontSize: 30, letterSpacing: -1),
               ),
             const SizedBox(height: 2),
             Text(widget.explanation ?? _shortExplanation(balance, isCard: isCard), style: soft),

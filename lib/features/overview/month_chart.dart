@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/app_colors.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/glass.dart';
+import '../../ui/springs.dart';
 import '../transactions/transaction_format.dart';
 
 /// One column per month. The selected month stands out, and tapping another selects it.
@@ -57,7 +60,7 @@ class MonthChart extends StatelessWidget {
               curve: appCurve,
               child: Text(
                 formatCompact(minor),
-                style: AppText.amount.copyWith(fontSize: 13, color: colors.ink),
+                style: AppText.amount.copyWith(fontSize: 12, color: colors.ink),
               ),
             ),
             const SizedBox(height: 4),
@@ -65,14 +68,20 @@ class MonthChart extends StatelessWidget {
               height: _columnHeight,
               child: Align(
                 alignment: Alignment.bottomCenter,
-                child: AnimatedContainer(
-                  duration: duration,
-                  curve: appCurve,
-                  width: 38,
-                  height: height,
-                  decoration: BoxDecoration(
-                    color: colors.ink.withValues(alpha: isSelected ? 1 : 0.14),
-                    borderRadius: BorderRadius.circular(9),
+                child: TweenAnimationBuilder(
+                  tween: Tween(end: height),
+                  duration: const Duration(milliseconds: 800),
+                  curve: bouncy,
+                  // The spring can pass the end, but a column can't be shorter than nothing.
+                  builder: (_, height, child) => SizedBox(height: max(2, height), child: child),
+                  child: AnimatedContainer(
+                    duration: duration,
+                    curve: appCurve,
+                    width: 38,
+                    decoration: BoxDecoration(
+                      color: colors.ink.withValues(alpha: isSelected ? 1 : 0.14),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
                   ),
                 ),
               ),
@@ -82,7 +91,7 @@ class MonthChart extends StatelessWidget {
               child: Text(
                 shortMonth(month),
                 style: AppText.small.copyWith(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: isSelected ? colors.ink : colors.soft,
                 ),

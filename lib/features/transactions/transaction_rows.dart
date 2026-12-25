@@ -9,6 +9,7 @@ import '../../ui/app_icons.dart';
 import '../../ui/app_page.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/glass.dart';
+import '../../ui/springs.dart';
 import 'cash_entry_screen.dart';
 import 'transaction_detail_screen.dart';
 import 'transaction_format.dart';
@@ -199,7 +200,7 @@ class _DayHeading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // The ink, because a category's colour can be behind it.
-    final style = AppText.small.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
+    final style = AppText.small.copyWith(fontSize: 13, fontWeight: FontWeight.w600);
     return Padding(
       padding: const EdgeInsets.fromLTRB(6, 20, 6, 8),
       child: Row(
@@ -257,7 +258,7 @@ class TransactionRow extends StatelessWidget {
       selected: isSelected,
       scale: 0.98,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 62),
+        constraints: const BoxConstraints(minHeight: 58),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Row(
@@ -334,22 +335,27 @@ class SelectionMark extends StatelessWidget {
     return SizedBox.square(
       dimension: 40,
       child: Center(
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isSelected ? ink : ink.withValues(alpha: 0),
-            border: Border.all(color: isSelected ? ink : ink.withValues(alpha: 0.4), width: 1.8),
+        child: AnimatedScale(
+          scale: isSelected ? 1 : 0.86,
+          duration: const Duration(milliseconds: 600),
+          curve: lively,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: isSelected ? ink : ink.withValues(alpha: 0),
+              border: Border.all(color: isSelected ? ink : ink.withValues(alpha: 0.4), width: 1.8),
+            ),
+            child: isSelected
+                ? Icon(
+                    AppIcons.checkBold,
+                    size: 14,
+                    color: ink.computeLuminance() > 0.5 ? Colors.black : Colors.white,
+                  )
+                : null,
           ),
-          child: isSelected
-              ? Icon(
-                  AppIcons.checkBold,
-                  size: 14,
-                  color: ink.computeLuminance() > 0.5 ? Colors.black : Colors.white,
-                )
-              : null,
         ),
       ),
     );

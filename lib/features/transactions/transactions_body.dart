@@ -5,6 +5,7 @@ import '../../ui/app_icons.dart';
 import '../../ui/app_page.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/glass.dart';
+import '../../ui/springs.dart';
 import '../notice.dart';
 import 'transaction_list_controller.dart';
 
@@ -65,8 +66,8 @@ class _TransactionsBodyState extends State<TransactionsBody> {
           ),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 420),
-          curve: appCurve,
+          duration: const Duration(milliseconds: 640),
+          curve: bouncy,
           top: isPulled ? MediaQuery.paddingOf(context).top + 12 : -70,
           left: 0,
           right: 0,

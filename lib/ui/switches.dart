@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_theme.dart';
 import 'glass.dart';
+import 'springs.dart';
 
 /// Two or three choices with a highlight that slides between them.
 class SlidingChoice extends StatelessWidget {
@@ -27,13 +28,10 @@ class SlidingChoice extends StatelessWidget {
         height: 46,
         child: Stack(
           children: [
-            AnimatedAlign(
-              alignment: Alignment(-1 + 2 * selected / (labels.length - 1), 0),
-              duration: const Duration(milliseconds: 420),
-              curve: appCurve,
-              child: FractionallySizedBox(
-                widthFactor: 1 / labels.length,
-                heightFactor: 1,
+            Positioned.fill(
+              child: SlidingHighlight(
+                count: labels.length,
+                selected: selected,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: colors.ink,
@@ -91,8 +89,8 @@ class GlassSwitch extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
         ),
         child: AnimatedAlign(
-          duration: const Duration(milliseconds: 380),
-          curve: appCurve,
+          duration: const Duration(milliseconds: 620),
+          curve: bouncy,
           alignment: isOn ? Alignment.centerRight : Alignment.centerLeft,
           child: Container(
             width: 24,

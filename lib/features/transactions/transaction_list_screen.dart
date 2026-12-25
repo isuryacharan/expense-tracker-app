@@ -119,7 +119,7 @@ class _ToSortBanner extends StatelessWidget {
             '$count',
             style: AppText.amount.copyWith(
               color: colors.base,
-              fontSize: 18,
+              fontSize: 16,
               fontWeight: FontWeight.w700,
             ),
           ),

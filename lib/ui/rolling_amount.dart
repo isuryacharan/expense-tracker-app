@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
+import 'springs.dart';
 
 /// A large amount whose digits roll to their new values. The currency sign stands back.
 class RollingAmount extends StatelessWidget {
@@ -31,8 +32,8 @@ class RollingAmount extends StatelessWidget {
                 TweenAnimationBuilder<double>(
                   key: ValueKey(characters.length - index),
                   tween: Tween(end: digit.toDouble()),
-                  duration: still ? Duration.zero : Duration(milliseconds: 700 + index * 40),
-                  curve: appCurve,
+                  duration: still ? Duration.zero : Duration(milliseconds: 850 + index * 60),
+                  curve: bouncy,
                   builder: (_, value, _) => _Digit(value, style),
                 )
               else
@@ -61,9 +62,11 @@ class _Digit extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lower = value.floor().clamp(0, 9);
+    // The spring can pass 9 or 0, so the digits go round.
+    final lower = value.floor();
     final part = value - lower;
-    Widget digit(int number) => Text('$number', style: style, textScaler: TextScaler.noScaling);
+    Widget digit(int number) =>
+        Text('${number % 10}', style: style, textScaler: TextScaler.noScaling);
     if (part < 0.001) return digit(lower);
     return ClipRect(
       child: Stack(
@@ -74,7 +77,7 @@ class _Digit extends StatelessWidget {
           ),
           FractionalTranslation(
             translation: Offset(0, 1 - part),
-            child: Opacity(opacity: part, child: digit((lower + 1).clamp(0, 9))),
+            child: Opacity(opacity: part, child: digit(lower + 1)),
           ),
         ],
       ),

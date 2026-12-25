@@ -11,6 +11,7 @@ import 'features/permission/permission_gate.dart';
 import 'sms/sms_reader.dart';
 import 'ui/app_theme.dart';
 import 'ui/bubble_painting.dart';
+import 'ui/springs.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -43,6 +44,7 @@ class ExpenseTrackerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Expense Tracker',
+      scrollBehavior: const BouncingScroll(),
       theme: appTheme(Brightness.light),
       darkTheme: appTheme(Brightness.dark),
       home: PermissionGate(

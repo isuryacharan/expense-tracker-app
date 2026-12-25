@@ -137,7 +137,7 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
     final isNew = widget.entry == null;
     final colors = AppColors.of(context);
     final safe = MediaQuery.paddingOf(context);
-    final amountStyle = AppText.bigAmount.copyWith(color: colors.ink);
+    final amountStyle = AppText.pageAmount.copyWith(color: colors.ink);
     return AppPage(
       ground: Ground.sorting,
       bar: PageBar(

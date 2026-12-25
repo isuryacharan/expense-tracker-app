@@ -130,7 +130,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Semantics(header: true, child: Text(transaction.title, style: AppText.heading)),
-                RollingAmount(transaction.signedAmount),
+                RollingAmount(transaction.signedAmount, style: AppText.pageAmount),
                 Text(
                   '${transaction.kindLabel} · ${formatDate(transaction.occurredAt)}',
                   style: AppText.body.copyWith(color: colors.soft),
@@ -261,7 +261,7 @@ class _Field extends StatelessWidget {
       children: [
         Text(label, style: AppText.body.copyWith(color: AppColors.of(context).soft)),
         Expanded(
-          child: Text(value, textAlign: TextAlign.end, style: AppText.row.copyWith(fontSize: 15.5)),
+          child: Text(value, textAlign: TextAlign.end, style: AppText.row.copyWith(fontSize: 14)),
         ),
       ],
     ),

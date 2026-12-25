@@ -9,6 +9,7 @@ import '../../ui/app_page.dart';
 import '../../ui/app_theme.dart';
 import '../../ui/bubble_field.dart';
 import '../../ui/glass.dart';
+import '../../ui/springs.dart';
 import '../notice.dart';
 import 'category_picker.dart';
 import 'transaction_format.dart';
@@ -27,11 +28,8 @@ class ToSortScreen extends StatefulWidget {
 
 class _ToSortScreenState extends State<ToSortScreen> with TickerProviderStateMixin {
   late final _drop = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
-  late final _arrive = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 520),
-    value: 1,
-  );
+  late final _arrive = AnimationController(vsync: this, duration: const Duration(milliseconds: 820))
+    ..forward();
   final _card = GlobalKey();
 
   /// Merchants to ask about later in this visit.
@@ -173,7 +171,7 @@ class _ToSortScreenState extends State<ToSortScreen> with TickerProviderStateMix
                             padding: EdgeInsets.only(top: index == 1 ? 34 : 0),
                             child: Builder(
                               builder: (context) => Pressable(
-                                scale: 0.9,
+                                scale: 0.86,
                                 onTap: () {
                                   final box = context.findRenderObject()! as RenderBox;
                                   _sort(
@@ -182,12 +180,26 @@ class _ToSortScreenState extends State<ToSortScreen> with TickerProviderStateMix
                                     to: box.localToGlobal(box.size.center(Offset.zero)),
                                   );
                                 },
-                                child: GlassBubble(
-                                  key: ValueKey(category),
-                                  radius: radius,
-                                  color: category.color,
-                                  icon: category.icon,
-                                  name: category.label,
+                                child: ScaleTransition(
+                                  // One after another.
+                                  scale: _arrive.drive(
+                                    Tween(begin: 0.55, end: 1.0).chain(
+                                      CurveTween(
+                                        curve: Interval(
+                                          index * 0.1,
+                                          0.8 + index * 0.1,
+                                          curve: lively,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  child: GlassBubble(
+                                    key: ValueKey(category),
+                                    radius: radius,
+                                    color: category.color,
+                                    icon: category.icon,
+                                    name: category.label,
+                                  ),
                                 ),
                               ),
                             ),
@@ -217,13 +229,14 @@ class _ToSortScreenState extends State<ToSortScreen> with TickerProviderStateMix
 
   Widget _placeCard(Widget card) {
     final drop = Curves.easeInCubic.transform(_drop.value);
-    final arrive = appCurve.transform(_arrive.value);
+    final arrive = bouncy.transform(_arrive.value);
     return Transform.translate(
-      offset: _flight * drop + Offset(0, (1 - arrive) * -26),
+      offset: _flight * drop + Offset(0, (1 - arrive) * -60),
       child: Transform.scale(
-        scale: (1 - drop * 0.94) * (0.96 + 0.04 * arrive),
+        scale: (1 - drop * 0.94) * (0.9 + 0.1 * arrive),
         child: Opacity(
-          opacity: (arrive * (1 - ((drop - 0.6) / 0.4).clamp(0, 1))).clamp(0, 1),
+          opacity: ((_arrive.value * 4).clamp(0.0, 1.0) * (1 - ((drop - 0.6) / 0.4).clamp(0, 1)))
+              .clamp(0, 1),
           child: card,
         ),
       ),
@@ -258,7 +271,7 @@ class _GroupCard extends StatelessWidget {
             FittedBox(
               child: Text(
                 formatMoney(latest.amountMinor, latest.currency),
-                style: AppText.bigAmount.copyWith(fontSize: 48),
+                style: AppText.pageAmount.copyWith(fontSize: 42),
               ),
             ),
             Text(

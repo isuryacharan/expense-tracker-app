@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_icons.dart';
 import 'app_theme.dart';
+import 'springs.dart';
 
 /// A frosted panel with a hairline that catches the light at two corners.
 class Glass extends StatelessWidget {
@@ -134,7 +135,7 @@ class Pressable extends StatefulWidget {
     required this.onTap,
     this.onLongPress,
     this.selected,
-    this.scale = 0.965,
+    this.scale = 0.93,
   });
 
   final Widget child;
@@ -185,8 +186,8 @@ class _PressableState extends State<Pressable> {
               },
         child: AnimatedScale(
           scale: _isDown ? widget.scale : 1,
-          duration: Duration(milliseconds: _isDown ? 90 : 420),
-          curve: _isDown ? Curves.easeOut : appCurve,
+          duration: Duration(milliseconds: _isDown ? 110 : 700),
+          curve: _isDown ? Curves.easeOut : lively,
           child: widget.child,
         ),
       ),
@@ -228,7 +229,7 @@ class RoundButton extends StatelessWidget {
       message: tooltip,
       child: Pressable(
         onTap: onPressed,
-        scale: 0.9,
+        scale: 0.84,
         child: AnimatedOpacity(
           opacity: onPressed == null ? 0.3 : 1,
           duration: const Duration(milliseconds: 250),
@@ -324,7 +325,7 @@ class GlassChip extends StatelessWidget {
         child: Text(
           label,
           style: AppText.row.copyWith(
-            fontSize: 15,
+            fontSize: 13.5,
             height: 1.45,
             color: selected ? colors.base : colors.ink,
           ),
@@ -375,9 +376,9 @@ class AppRow extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
     onTap: onTap,
     selected: selected,
-    scale: 0.98,
+    scale: 0.965,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 60),
+      constraints: const BoxConstraints(minHeight: 56),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 9),
         child: Row(
