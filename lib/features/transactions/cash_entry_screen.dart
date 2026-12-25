@@ -167,11 +167,9 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
             TextFormField(
               controller: _amount,
               autofocus: isNew,
-              textAlign: TextAlign.center,
               style: amountStyle,
               decoration: InputDecoration(
                 labelText: 'Amount',
-                floatingLabelAlignment: FloatingLabelAlignment.center,
                 prefixText: '₹',
                 prefixStyle: amountStyle.copyWith(
                   color: colors.ink.withValues(alpha: 0.5),

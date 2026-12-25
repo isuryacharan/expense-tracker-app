@@ -107,10 +107,7 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> with MergeSel
             onToggle: toggleSelected,
             top: pageTopUnderBar,
             header: [
-              AccountHero(
-                account,
-                child: AccountCard(account, explanation: _explain(account.balance)),
-              ),
+              AccountHero(account, child: AccountCard(account, explanation: _explain(account))),
               if (rows.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -128,8 +125,14 @@ class _AccountDetailScreenState extends State<AccountDetailScreen> with MergeSel
     },
   );
 
-  String _explain(AccountBalance? balance) {
+  String _explain(Account account) {
+    final balance = account.balance;
     if (balance == null) return 'None of the messages mention it.';
+    final report = _explainBalance(balance);
+    return account.type == AccountType.creditCard ? 'Available · $report' : report;
+  }
+
+  String _explainBalance(AccountBalance balance) {
     final date = formatDateTime(balance.reportedAt);
     if (!balance.isEstimated) return 'Reported $date';
     final count = balance.laterPayments;

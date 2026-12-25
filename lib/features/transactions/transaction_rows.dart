@@ -25,6 +25,7 @@ class TransactionRows extends StatefulWidget {
     this.header = const [],
     this.top = pageTop,
     this.showAccount = true,
+    this.panelColor,
     this.selectedIds,
     this.onToggle,
   });
@@ -40,6 +41,9 @@ class TransactionRows extends StatefulWidget {
   /// Space between the status bar and the first item.
   final double top;
   final bool showAccount;
+
+  /// Replaces the see-through glass, for a page with a strong colour.
+  final Color? panelColor;
 
   /// Null when not selecting.
   final Set<int>? selectedIds;
@@ -154,6 +158,7 @@ class _TransactionRowsState extends State<TransactionRows> {
           painter: GlassPainter(
             AppColors.of(context),
             radius: 24,
+            color: widget.panelColor,
             opensAbove: !item.isFirst,
             opensBelow: !item.isLast,
           ),

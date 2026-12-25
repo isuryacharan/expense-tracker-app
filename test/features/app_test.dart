@@ -884,7 +884,9 @@ void main() {
       await back();
       await openTab(tester, 'Overview');
       await openDrawer(tester);
+      expect(find.text('By category'), findsOneWidget);
       await back();
+      expect(find.text('By category').hitTestable(), findsNothing);
     });
   }
 

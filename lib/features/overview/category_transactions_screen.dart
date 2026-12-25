@@ -68,6 +68,7 @@ class _CategoryTransactionsScreenState extends State<CategoryTransactionsScreen>
       return buildSelectionScope(
         child: AppPage(
           background: _CategoryGround(category),
+          hasDarkTop: category != null,
           bar: selectedIds != null
               ? buildSelectionBar()
               : PageBar(actions: [if (transactions.length > 1) buildSelectButton()]),
@@ -81,6 +82,10 @@ class _CategoryTransactionsScreenState extends State<CategoryTransactionsScreen>
               selectedIds: selectedIds,
               onToggle: toggleSelected,
               top: pageTopUnderBar,
+              // Dark text needs a light panel where the colour shows.
+              panelColor: AppColors.of(context).isDark
+                  ? null
+                  : AppColors.of(context).surface.withValues(alpha: 0.9),
               header: [
                 _Header(
                   category: category,
@@ -112,6 +117,12 @@ class _CategoryGround extends StatelessWidget {
     final colors = AppColors.of(context);
     final color = category.color;
     final top = Color.lerp(color, Colors.black, colors.isDark ? 0.24 : 0.08)!;
+    final height = MediaQuery.sizeOf(context).height;
+    final safeTop = MediaQuery.paddingOf(context).top;
+    // In light mode it ends with the header, because the rows below have dark text.
+    final stops = colors.isDark
+        ? const [0.0, 0.22, 0.6]
+        : [0.0, (safeTop + 220) / height, (safeTop + 330) / height];
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -123,7 +134,7 @@ class _CategoryGround extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [top, top.withValues(alpha: 0.92), top.withValues(alpha: 0)],
-                stops: const [0, 0.22, 0.6],
+                stops: stops,
               ),
             ),
           ),
@@ -151,7 +162,7 @@ class _Header extends StatelessWidget {
     return DefaultTextStyle.merge(
       style: TextStyle(color: color),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 34),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

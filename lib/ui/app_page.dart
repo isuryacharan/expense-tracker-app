@@ -21,6 +21,7 @@ class AppPage extends StatelessWidget {
     required this.body,
     this.ground = Ground.activity,
     this.background,
+    this.hasDarkTop = false,
     this.bar,
   });
 
@@ -29,13 +30,18 @@ class AppPage extends StatelessWidget {
 
   /// Replaces the ground.
   final Widget? background;
+
+  /// Whether the status icons must be white in light mode too.
+  final bool hasDarkTop;
   final Widget? bar;
 
   @override
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final safeTop = MediaQuery.paddingOf(context).top;
-    final style = colors.isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark;
+    final style = colors.isDark || hasDarkTop
+        ? SystemUiOverlayStyle.light
+        : SystemUiOverlayStyle.dark;
     return AnnotatedRegion(
       value: style.copyWith(
         statusBarColor: Colors.transparent,

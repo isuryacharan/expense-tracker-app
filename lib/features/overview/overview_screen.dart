@@ -62,9 +62,20 @@ class _OverviewScreenState extends State<OverviewScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => TransactionsBody(
-    controller: widget.controller,
-    builder: (context, _) => _buildContent(context, widget.controller.filteredTransactions),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _opened,
+    // Back closes the drawer first, but only while this tab shows.
+    builder: (context, opened, child) => PopScope(
+      canPop: opened < 0.1 || !TickerMode.valuesOf(context).enabled,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _moveDrawer(0);
+      },
+      child: child!,
+    ),
+    child: TransactionsBody(
+      controller: widget.controller,
+      builder: (context, _) => _buildContent(context, widget.controller.filteredTransactions),
+    ),
   );
 
   Widget _buildContent(BuildContext context, List<SavedTransaction> transactions) {
@@ -75,6 +86,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
     final summary = months[month] ?? MonthSummary();
     final oldest = months.keys.fold(currentMonth, (a, b) => b.isBefore(a) ? b : a);
     final safe = MediaQuery.paddingOf(context);
+    final colors = AppColors.of(context);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -154,6 +166,12 @@ class _OverviewScreenState extends State<OverviewScreen> {
                         radius: 34,
                         blur: true,
                         isBlurring: opened > 0.01,
+                        // Denser when raised, so the bubbles behind don't disturb the text.
+                        color: Color.lerp(
+                          colors.fill,
+                          colors.surface.withValues(alpha: 0.84),
+                          opened,
+                        ),
                         child: child!,
                       ),
                     ),
@@ -176,6 +194,9 @@ class _OverviewScreenState extends State<OverviewScreen> {
       },
     );
   }
+
+  void _moveDrawer(double size) =>
+      _drawer.animateTo(size, duration: const Duration(milliseconds: 520), curve: appCurve);
 
   List<BubbleData> _bubbles(MonthSummary summary) => [
     for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
@@ -212,11 +233,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
         child: GestureDetector(
           key: const Key('drawer handle'),
           behavior: HitTestBehavior.opaque,
-          onTap: () => _drawer.animateTo(
-            _opened.value > 0.5 ? 0 : open,
-            duration: const Duration(milliseconds: 520),
-            curve: appCurve,
-          ),
+          onTap: () => _moveDrawer(_opened.value > 0.5 ? 0 : open),
           child: const Padding(padding: EdgeInsets.fromLTRB(0, 9, 0, 9), child: Grabber()),
         ),
       ),
