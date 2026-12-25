@@ -28,6 +28,18 @@ android {
         versionName = flutter.versionName
     }
 
+    // ONNX Runtime brings about 30 MB for every kind of processor. Keep only the ones being built.
+    val targets = (project.findProperty("target-platform") as String?)?.split(",")
+    val folders = mapOf(
+        "android-arm" to "armeabi-v7a",
+        "android-arm64" to "arm64-v8a",
+        "android-x64" to "x86_64",
+        "android-x86" to "x86",
+    )
+    if (targets != null) {
+        packaging.jniLibs.excludes += (folders - targets.toSet()).values.map { "lib/$it/**" }
+    }
+
     buildTypes {
         release {
             // Sideloaded only, so the debug key is enough.
