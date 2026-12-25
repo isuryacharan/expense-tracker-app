@@ -18,11 +18,13 @@ const _storage = FlutterSecureStorage(aOptions: AndroidOptions(resetOnError: fal
 /// The database exists but its key is gone, so the saved transactions can't be read.
 class DatabaseKeyMissing implements Exception {}
 
-Future<AppDatabase> openAppDatabase() async {
+/// Null when there is no database yet and [mayCreate] is false.
+Future<AppDatabase?> openAppDatabase({bool mayCreate = true}) async {
   final file = await _databaseFile();
   var key = await _storage.read(key: _keyName);
   if (key == null) {
     if (file.existsSync()) throw DatabaseKeyMissing();
+    if (!mayCreate) return null;
     key = createDatabaseKey();
     await _storage.write(key: _keyName, value: key);
   }
@@ -62,6 +64,8 @@ QueryExecutor encryptedExecutor(File file, String key) {
         throw StateError('This build of SQLite cannot encrypt');
       }
       database.execute("PRAGMA key = '$key'");
+      // The app and its background work can both have the file open.
+      database.execute('PRAGMA busy_timeout = 10000');
       // The key is only checked on the first read.
       database.select('SELECT count(*) FROM sqlite_master');
     },

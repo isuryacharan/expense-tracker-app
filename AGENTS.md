@@ -12,6 +12,7 @@ Play Store release, no iOS version, no backend, no login.
   Flutter's tooling. Keep it that way.
 - Never log message bodies and never commit real messages. Test fixtures must be fake.
 - The only SMS permissions are `READ_SMS` and `RECEIVE_SMS`. Never request `SEND_SMS`.
+  The others are for notifications: showing them, exact alarms and restarts
 - Ignore OTP messages and never store them.
 - Never store message text. The database keeps a link to the SMS, and the details screen reads it from
   the inbox.
@@ -28,7 +29,10 @@ Play Store release, no iOS version, no backend, no login.
 - SMS access: Kotlin in the app's `android/` folder, over a MethodChannel and an EventChannel.
   The pub.dev SMS packages were checked and rejected: they read on the main thread, log message text
   or corrupt long messages
-- permission_handler for the SMS permission
+- permission_handler for the SMS and notification permissions
+- Notifications: Kotlin receivers and alarms start `backgroundMain` in `lib/main.dart` without a screen, or
+  ask the open app (`SpendingUpdate.kt`). Both use the same code as Overview, so the numbers match
+- `tool/icon/draw.py` draws the app and notification icons
 - Drift on SQLite3MultipleCiphers (set under `hooks` in `pubspec.yaml`), which replaced SQLCipher in
   Drift's docs. The key is in flutter_secure_storage
 - Charts are plain widgets, so there is no chart package

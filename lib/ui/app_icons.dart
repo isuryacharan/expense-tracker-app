@@ -40,6 +40,7 @@ abstract final class AppIcons {
   static const chatCircleText = IconData(0xe16e, fontFamily: 'PhosphorFill');
   static const eyeSlash = IconData(0xe224, fontFamily: 'PhosphorFill');
 
+  static const bellBold = IconData(0xe0ce, fontFamily: 'PhosphorBold');
   static const caretLeftBold = IconData(0xe138, fontFamily: 'PhosphorBold');
   static const caretRightBold = IconData(0xe13a, fontFamily: 'PhosphorBold');
   static const caretDownBold = IconData(0xe136, fontFamily: 'PhosphorBold');

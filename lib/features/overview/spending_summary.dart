@@ -5,10 +5,13 @@ import '../transactions/transaction_format.dart';
 
 typedef MerchantTotal = ({String name, int minor, int payments});
 
-/// What happened in one month. Amounts are in paise and leave out foreign currencies.
-class MonthSummary {
+/// What happened in one month or day. Amounts are in paise and leave out foreign currencies.
+class SpendingSummary {
   /// Payments minus refunds, so it can be negative.
   int spent = 0;
+
+  /// The payments in [spent], without refunds.
+  int payments = 0;
 
   /// Paid into investments and savings, minus refunds. Still the owner's money, so not in [spent].
   int invested = 0;
@@ -41,45 +44,72 @@ DateTime monthOf(DateTime time) => DateTime(time.year, time.month);
 
 /// Totals for each month that has transactions. A refund counts in the month it arrives.
 /// [transactions] must not contain duplicates.
-Map<DateTime, MonthSummary> summariseMonths(
+Map<DateTime, SpendingSummary> summariseMonths(
   List<SavedTransaction> transactions,
   Category? Function(SavedTransaction) categoryOf,
+) => _summarise(transactions, categoryOf, monthOf);
+
+/// Totals for the day that contains [day].
+SpendingSummary summariseDay(
+  List<SavedTransaction> transactions,
+  Category? Function(SavedTransaction) categoryOf,
+  DateTime day,
 ) {
-  final months = <DateTime, MonthSummary>{};
+  final date = _dateOf(day);
+  return _summarise(
+        transactions,
+        categoryOf,
+        (time) => _dateOf(time) == date ? date : null,
+      )[date] ??
+      SpendingSummary();
+}
+
+DateTime _dateOf(DateTime time) => DateTime(time.year, time.month, time.day);
+
+/// Leaves out transactions for which [periodOf] returns null.
+Map<DateTime, SpendingSummary> _summarise(
+  List<SavedTransaction> transactions,
+  Category? Function(SavedTransaction) categoryOf,
+  DateTime? Function(DateTime time) periodOf,
+) {
+  final periods = <DateTime, SpendingSummary>{};
   _forEachEffect(transactions, (t, effect, minor) {
-    final month = months.putIfAbsent(monthOf(t.occurredAt), MonthSummary.new);
+    final period = periodOf(t.occurredAt);
+    if (period == null) return;
+    final summary = periods.putIfAbsent(period, SpendingSummary.new);
     if (t.currency != 'INR') {
       if (effect == _Effect.spending) {
-        month.foreign.update(t.currency, (total) => total + minor, ifAbsent: () => minor);
+        summary.foreign.update(t.currency, (total) => total + minor, ifAbsent: () => minor);
       }
       return;
     }
     switch (effect) {
       case _Effect.received:
-        month.received += minor;
+        summary.received += minor;
       case _Effect.withdrawal:
-        month.withdrawn += minor;
+        summary.withdrawn += minor;
       case _Effect.spending:
         final category = categoryOf(t);
-        (month.transactions[category] ??= []).add(t);
+        (summary.transactions[category] ??= []).add(t);
         if (category == Category.investments) {
-          month.invested += minor;
+          summary.invested += minor;
           return;
         }
-        month.spent += minor;
-        if (t.needsReview) month.needsReview++;
-        month.byCategory.update(category, (total) => total + minor, ifAbsent: () => minor);
+        summary.spent += minor;
+        if (minor > 0) summary.payments++;
+        if (t.needsReview) summary.needsReview++;
+        summary.byCategory.update(category, (total) => total + minor, ifAbsent: () => minor);
         final key = merchantKey(t.merchant);
         if (key == null) return;
-        final merchant = month._merchants[key];
-        month._merchants[key] = (
+        final merchant = summary._merchants[key];
+        summary._merchants[key] = (
           name: merchant?.name ?? t.merchant!,
           minor: (merchant?.minor ?? 0) + minor,
           payments: (merchant?.payments ?? 0) + (minor > 0 ? 1 : 0),
         );
     }
   });
-  return months;
+  return periods;
 }
 
 /// Spending in [month] up to and including [lastDay], to compare a month that isn't over yet.

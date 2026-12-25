@@ -17,15 +17,18 @@ import 'package:expense_tracker/ui/app_sheet.dart';
 import 'package:expense_tracker/ui/bubble_field.dart';
 import 'package:expense_tracker/ui/glass.dart';
 import 'package:expense_tracker/ui/rolling_amount.dart';
+import 'package:expense_tracker/ui/switches.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_notifications.dart';
 import '../support/fake_sms_reader.dart';
 import '../support/fake_suggester.dart';
 
 void main() {
   late FakeSmsReader reader;
   late FakeSuggester suggester;
+  late FakeNotifications notifications;
   var suggesterFails = false;
   late Future<AppDatabase> Function() openDatabase;
   var deletions = 0;
@@ -37,6 +40,7 @@ void main() {
       ..devicePixelRatio = 3;
     reader = FakeSmsReader();
     suggester = FakeSuggester();
+    notifications = FakeNotifications();
     suggesterFails = false;
     deletions = 0;
     openDatabase = () async =>
@@ -48,6 +52,7 @@ void main() {
     openDatabase: () => openDatabase(),
     deleteDatabase: () async => deletions++,
     loadSuggester: () async => suggesterFails ? throw StateError('no model') : suggester,
+    notifications: notifications,
   );
 
   /// Does nothing while the permission or database screen covers the tabs.
@@ -101,6 +106,109 @@ void main() {
 
   /// Newest first by distance from the top of the screen.
   double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
+
+  group('notifications', () {
+    SmsMessage today(int id, String body) =>
+        SmsMessage(id: '$id', sender: 'AD-DEMOBK-S', body: body, receivedAt: DateTime.now());
+
+    // Without transactions there is no header to open the sheet from.
+    setUp(() => reader.inbox = [today(9, 'Rs 5.00 debited from A/c XX1234 to DEMO')]);
+
+    Future<void> openSheet(WidgetTester tester) async {
+      await tester.pumpWidget(app());
+      await settle(tester);
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ask for permission once, because the report starts on', (tester) async {
+      await tester.pumpWidget(app());
+      await settle(tester);
+      expect(notifications.requests, 1);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(app());
+      await settle(tester);
+      expect(notifications.requests, 1);
+    });
+
+    testWidgets('today’s spending follows the payments until it is turned off', (tester) async {
+      reader.inbox = [today(1, 'Rs 40.00 debited from A/c XX1234 to DEMO TEA')];
+      await openSheet(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications.today, isNull);
+
+      await tester.tap(find.text('Today’s spending'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications.today?.title, '₹40 spent today');
+
+      final next = today(2, 'Rs 60.00 debited from A/c XX1234 to DEMO SHOP');
+      reader.inbox = [next, ...reader.inbox];
+      reader.incomingController.add(next);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications.today?.title, '₹100 spent today');
+
+      await tester.tap(find.text('Today’s spending'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications.today, isNull);
+    });
+
+    testWidgets('the report can move to another hour or stop', (tester) async {
+      await openSheet(tester);
+      await tester.tap(find.text('9 pm'));
+      await tester.pumpAndSettle();
+      expect(notifications.saved.reportHour, 21);
+      expect(find.textContaining('Every day at 9 pm'), findsOneWidget);
+      await tester.tap(find.text('Daily report'));
+      await tester.pumpAndSettle();
+      expect(notifications.saved.sendsReport, isFalse);
+      expect(find.text('9 pm'), findsNothing);
+    });
+
+    testWidgets('without permission both are off, and turning one on asks', (tester) async {
+      notifications.isGranted = false;
+      await openSheet(tester);
+      expect(find.byWidgetPredicate((w) => w is GlassSwitch && w.isOn), findsNothing);
+      notifications.isGranted = true;
+      await tester.tap(find.text('Daily report'));
+      await tester.pumpAndSettle();
+      expect(notifications.requests, 2);
+      expect(find.byWidgetPredicate((w) => w is GlassSwitch && w.isOn), findsOneWidget);
+    });
+
+    testWidgets('an open app writes the report with what just arrived', (tester) async {
+      await tester.pumpWidget(app());
+      await settle(tester);
+      reader.inbox = [today(1, 'Rs 40.00 debited from A/c XX1234 to DEMO TEA')];
+      unawaited(notifications.onUpdate!((reportDay: DateTime.now(), smsArrivedAt: null)));
+      for (var i = 0; i < 20 && notifications.report == null; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(notifications.report?.title, '₹45 spent today');
+      expect(notifications.report?.text, startsWith('2 payments · '));
+    });
+
+    testWidgets('Overview shows today only in the current month', (tester) async {
+      reader.inbox = [
+        today(1, 'Rs 40.00 debited from A/c XX1234 to DEMO TEA'),
+        SmsMessage(
+          id: '2',
+          sender: 'AD-DEMOBK-S',
+          body: 'Rs 60.00 debited from A/c XX1234 to DEMO SHOP',
+          receivedAt: DateTime(DateTime.now().year, DateTime.now().month, 0, 12),
+        ),
+      ];
+      await tester.pumpWidget(app());
+      await settle(tester);
+      expect(find.text('today'), findsOneWidget);
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.text('today'), findsNothing);
+    });
+  });
 
   group('accounts', () {
     setUp(() {

@@ -92,7 +92,7 @@ class TransactionListController extends ChangeNotifier {
   /// From the model, by merchantKey.
   Map<String, Suggestion> _suggestions = const {};
   CategorySuggester? _suggester;
-  bool _isSuggesting = false;
+  Future<void>? _suggesting;
   bool _suggestAgain = false;
   bool _disposed = false;
 
@@ -209,10 +209,13 @@ class TransactionListController extends ChangeNotifier {
   }
 
   /// Runs once at a time, and again if something changed meanwhile.
-  Future<void> _updateSuggestions() async {
+  Future<void> _updateSuggestions() {
     _suggestAgain = true;
-    if (_isSuggesting || suggesterState == SuggesterState.unavailable) return;
-    _isSuggesting = true;
+    if (suggesterState == SuggesterState.unavailable) return Future.value();
+    return _suggesting ??= _suggestUntilDone();
+  }
+
+  Future<void> _suggestUntilDone() async {
     try {
       while (_suggestAgain && !_disposed) {
         _suggestAgain = false;
@@ -224,7 +227,8 @@ class TransactionListController extends ChangeNotifier {
       _suggestions = const {};
       if (!_disposed) _categorise();
     } finally {
-      _isSuggesting = false;
+      // At once, so that no change slips in between the last check and this.
+      _suggesting = null;
     }
   }
 
@@ -314,6 +318,18 @@ class TransactionListController extends ChangeNotifier {
   /// True until the first import of this session ends.
   bool isFirstImport = true;
   bool importFailed = false;
+
+  /// Completes when the transactions and their categories include everything in the inbox. The
+  /// streams would only say so at some later moment.
+  Future<void> catchUp() async {
+    await refresh();
+    transactions = await _database.currentTransactions();
+    _merchantChoices = await _database.currentMerchantCategories();
+    if (_disposed) return;
+    _updateAccounts();
+    _categorise();
+    await _updateSuggestions();
+  }
 
   Future<void> refresh() async {
     try {

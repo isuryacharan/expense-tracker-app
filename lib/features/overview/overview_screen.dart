@@ -14,6 +14,8 @@ import '../../ui/bubble_field.dart';
 import '../../ui/glass.dart';
 import '../../ui/rolling_amount.dart';
 import '../accounts/account_filter_bar.dart';
+import '../notifications/notification_controller.dart';
+import '../notifications/notification_sheet.dart';
 import '../transactions/transaction_format.dart';
 import '../transactions/transaction_list_controller.dart';
 import '../transactions/transactions_body.dart';
@@ -28,11 +30,13 @@ class OverviewScreen extends StatefulWidget {
     required this.reader,
     required this.database,
     required this.controller,
+    required this.notifications,
   });
 
   final SmsReader reader;
   final AppDatabase database;
   final TransactionListController controller;
+  final NotificationController notifications;
 
   @override
   State<OverviewScreen> createState() => _OverviewScreenState();
@@ -40,7 +44,7 @@ class OverviewScreen extends StatefulWidget {
 
 class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProviderStateMixin {
   static const _chartMonths = 6;
-  static const _headerHeight = 178.0;
+  static const _headerHeight = 200.0;
 
   /// The part of the drawer that always shows: its handle and the chart.
   static const _peekHeight = 128.0;
@@ -90,7 +94,7 @@ class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProvid
     final currentMonth = monthOf(now);
     final months = summariseMonths(transactions, widget.controller.categoryOf);
     final month = _chosenMonth ?? currentMonth;
-    final summary = months[month] ?? MonthSummary();
+    final summary = months[month] ?? SpendingSummary();
     final oldest = months.keys.fold(currentMonth, (a, b) => b.isBefore(a) ? b : a);
     final safe = MediaQuery.paddingOf(context);
     final colors = AppColors.of(context);
@@ -140,7 +144,15 @@ class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProvid
                   month: month,
                   now: now,
                   summary: summary,
+                  spentToday: month == currentMonth
+                      ? summariseDay(transactions, widget.controller.categoryOf, now).spent
+                      : null,
                   controller: widget.controller,
+                  onNotifications: () => showNotificationSheet(
+                    context,
+                    widget.notifications,
+                    onOpenSettings: widget.reader.openAppSettings,
+                  ),
                   comparison: _compare(transactions, months, month, now),
                   onPrevious: month.isAfter(oldest) ? () => _choose(_addMonths(month, -1)) : null,
                   onNext: month.isBefore(currentMonth) ? () => _choose(_addMonths(month, 1)) : null,
@@ -225,7 +237,7 @@ class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProvid
   void _moveDrawer(double size) =>
       _drawer.animateTo(size, duration: const Duration(milliseconds: 520), curve: appCurve);
 
-  List<BubbleData> _bubbles(MonthSummary summary) => [
+  List<BubbleData> _bubbles(SpendingSummary summary) => [
     for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
       BubbleData(
         id: category,
@@ -245,8 +257,8 @@ class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProvid
   List<Widget> _details(
     DateTime month,
     DateTime currentMonth,
-    Map<DateTime, MonthSummary> months,
-    MonthSummary summary,
+    Map<DateTime, SpendingSummary> months,
+    SpendingSummary summary,
     double open,
   ) {
     // The chart stays on the latest months until an older one is chosen.
@@ -290,7 +302,7 @@ class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProvid
     ];
   }
 
-  List<Widget> _lists(DateTime month, MonthSummary summary) => [
+  List<Widget> _lists(DateTime month, SpendingSummary summary) => [
     if (summary.byCategory.isNotEmpty) ...[
       const SectionHeading('By category'),
       for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
@@ -374,7 +386,7 @@ class _OverviewScreenState extends State<OverviewScreen> with SingleTickerProvid
   /// Compares a month that isn't over with the same days of the month before.
   ({String text, bool? isMore})? _compare(
     List<SavedTransaction> transactions,
-    Map<DateTime, MonthSummary> months,
+    Map<DateTime, SpendingSummary> months,
     DateTime month,
     DateTime now,
   ) {
@@ -415,7 +427,9 @@ class _Header extends StatelessWidget {
     required this.month,
     required this.now,
     required this.summary,
+    required this.spentToday,
     required this.controller,
+    required this.onNotifications,
     required this.comparison,
     required this.onPrevious,
     required this.onNext,
@@ -423,8 +437,12 @@ class _Header extends StatelessWidget {
 
   final DateTime month;
   final DateTime now;
-  final MonthSummary summary;
+  final SpendingSummary summary;
+
+  /// Null in other months than the current one.
+  final int? spentToday;
   final TransactionListController controller;
+  final VoidCallback onNotifications;
   final ({String text, bool? isMore})? comparison;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
@@ -476,7 +494,20 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              Flexible(child: AccountFilterButton(controller: controller)),
+              Flexible(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 8,
+                  children: [
+                    Flexible(child: AccountFilterButton(controller: controller)),
+                    RoundButton(
+                      icon: AppIcons.bellBold,
+                      tooltip: 'Notifications',
+                      onPressed: onNotifications,
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -492,6 +523,21 @@ class _Header extends StatelessWidget {
               ),
             ),
           ),
+          if (spentToday case final spentToday?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 3),
+              child: MergeSemantics(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  spacing: 5,
+                  children: [
+                    Text(formatRounded(spentToday), style: AppText.amount.copyWith(fontSize: 17)),
+                    Text('today', style: small),
+                  ],
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Row(

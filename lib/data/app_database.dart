@@ -145,15 +145,16 @@ class AppDatabase extends _$AppDatabase {
   );
 
   /// Everything except duplicates, newest first.
-  Stream<List<SavedTransaction>> watchTransactions() =>
-      (select(transactions)
-            ..where((t) => t.duplicateOf.isNull())
-            ..orderBy([
-              (t) => OrderingTerm.desc(t.occurredAt),
-              (t) => OrderingTerm.desc(t.receivedAt),
-              (t) => OrderingTerm.desc(t.id),
-            ]))
-          .watch();
+  Stream<List<SavedTransaction>> watchTransactions() => _withoutDuplicates().watch();
+  Future<List<SavedTransaction>> currentTransactions() => _withoutDuplicates().get();
+
+  Selectable<SavedTransaction> _withoutDuplicates() => select(transactions)
+    ..where((t) => t.duplicateOf.isNull())
+    ..orderBy([
+      (t) => OrderingTerm.desc(t.occurredAt),
+      (t) => OrderingTerm.desc(t.receivedAt),
+      (t) => OrderingTerm.desc(t.id),
+    ]);
 
   /// Can hold the balance that the first message left out.
   Stream<List<SavedTransaction>> watchDuplicates() =>
@@ -246,9 +247,13 @@ class AppDatabase extends _$AppDatabase {
       t.id.equals(id) & t.source.equalsValue(TransactionSource.manual);
 
   Stream<Map<String, Category>> watchMerchantCategories() =>
-      select(merchantCategories)
-          .watch()
-          .map((rows) => {for (final row in rows) row.merchant: row.category});
+      select(merchantCategories).watch().map(_toCategories);
+  Future<Map<String, Category>> currentMerchantCategories() async =>
+      _toCategories(await select(merchantCategories).get());
+
+  static Map<String, Category> _toCategories(List<MerchantCategory> rows) => {
+    for (final row in rows) row.merchant: row.category,
+  };
 
   /// Sets the category of one transaction, whatever its merchant's category is.
   Future<void> setOwnCategory(int id, Category category) => (update(

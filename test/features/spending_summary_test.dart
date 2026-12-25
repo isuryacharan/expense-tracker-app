@@ -1,4 +1,5 @@
 import 'package:expense_tracker/data/app_database.dart';
+import 'package:expense_tracker/features/notifications/spending_text.dart';
 import 'package:expense_tracker/features/overview/spending_summary.dart';
 import 'package:expense_tracker/parsing/categorise.dart';
 import 'package:expense_tracker/parsing/parsed_transaction.dart';
@@ -43,7 +44,7 @@ SavedTransaction _refund(int id, int amountMinor, {int? of, DateTime? on, Catego
       category: category,
     );
 
-Map<DateTime, MonthSummary> _summarise(List<SavedTransaction> transactions) =>
+Map<DateTime, SpendingSummary> _summarise(List<SavedTransaction> transactions) =>
     summariseMonths(transactions, (t) => t.ownCategory);
 
 void main() {
@@ -148,5 +149,46 @@ void main() {
     ];
     expect(spentUntil(transactions, (t) => t.ownCategory, january, 5), 100);
     expect(spentUntil(transactions, (t) => t.ownCategory, january, 31), 300);
+  });
+
+  group('notification texts', () {
+    final now = DateTime(2026, 1, 5, 22);
+    final transactions = [
+      _tx(1, 64000, category: Category.food),
+      _tx(2, 60050, category: Category.fuel),
+      _tx(3, 2000),
+      _tx(4, 1000, category: Category.health),
+      _tx(5, 500000, category: Category.investments),
+      _tx(6, 1299, currency: 'USD'),
+      _tx(7, 70000, on: DateTime(2026, 1, 4, 23, 59), category: Category.food),
+      _tx(8, 90000, on: DateTime(2026, 1, 6), category: Category.food),
+    ];
+    Category? categoryOf(SavedTransaction t) => t.ownCategory;
+
+    test('describe the day and the month up to it', () {
+      expect(todayText(transactions, categoryOf, now), (
+        title: '₹1,271 spent today',
+        text: '₹1,971 so far in January',
+      ));
+      expect(reportText(transactions, categoryOf, now, now), (
+        title: '₹1,271 spent today',
+        text:
+            '4 payments · Food and dining ₹640 · Fuel ₹601 · Not sorted ₹20 · 1 more\n'
+            'Also USD 12.99\n₹1,971 so far in January',
+      ));
+    });
+
+    test('say yesterday when the report is shown after midnight', () {
+      expect(
+        reportText(transactions, categoryOf, now, DateTime(2026, 1, 6, 0, 5)).title,
+        '₹1,271 spent yesterday',
+      );
+    });
+
+    test('cover days without spending or with more refunds', () {
+      expect(todayText(const [], categoryOf, now).title, 'Nothing spent today');
+      expect(reportText(const [], categoryOf, now, now).text, '₹0 so far in January');
+      expect(todayText([_refund(1, 20000)], categoryOf, now).title, '₹200 refunded today');
+    });
   });
 }

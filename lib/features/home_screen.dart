@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../categories/category_suggester.dart';
 import '../data/app_database.dart';
+import '../notifications/spending_notifications.dart';
 import '../sms/sms_reader.dart';
 import '../ui/app_colors.dart';
 import '../ui/app_icons.dart';
@@ -10,6 +13,7 @@ import '../ui/app_theme.dart';
 import '../ui/glass.dart';
 import '../ui/springs.dart';
 import 'accounts/accounts_screen.dart';
+import 'notifications/notification_controller.dart';
 import 'overview/overview_screen.dart';
 import 'transactions/transaction_list_controller.dart';
 import 'transactions/transaction_list_screen.dart';
@@ -21,11 +25,13 @@ class HomeScreen extends StatefulWidget {
     required this.reader,
     required this.database,
     required this.loadSuggester,
+    required this.notifications,
   });
 
   final SmsReader reader;
   final AppDatabase database;
   final Future<CategorySuggester> Function() loadSuggester;
+  final SpendingNotifications notifications;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -35,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _grounds = [Ground.overview, Ground.activity, Ground.accounts];
 
   late final TransactionListController _controller;
+  late final NotificationController _notifications;
   late final AppLifecycleListener _lifecycle;
   int _tab = 0;
 
@@ -42,12 +49,19 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _controller = TransactionListController(widget.reader, widget.database, widget.loadSuggester);
-    _lifecycle = AppLifecycleListener(onResume: _controller.refresh);
+    _notifications = NotificationController(widget.notifications, _controller);
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        unawaited(_controller.refresh());
+        unawaited(_notifications.reload());
+      },
+    );
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _notifications.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -67,6 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   reader: widget.reader,
                   database: widget.database,
                   controller: _controller,
+                  notifications: _notifications,
                 ),
                 TransactionListScreen(
                   reader: widget.reader,

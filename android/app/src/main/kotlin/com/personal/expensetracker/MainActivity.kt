@@ -7,6 +7,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var smsChannels: SmsChannels? = null
+    private var notificationChannels: NotificationChannels? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,12 +33,17 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        smsChannels = SmsChannels(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        smsChannels = SmsChannels(applicationContext, messenger)
+        notificationChannels = NotificationChannels(applicationContext, messenger)
+        SpendingNotifications(applicationContext).setAlarms()
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         smsChannels?.close()
         smsChannels = null
+        notificationChannels?.close()
+        notificationChannels = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }
