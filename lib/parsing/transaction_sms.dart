@@ -8,7 +8,7 @@ bool isLikelyTransactionSms(String sender, String body) {
   if (isOtpSms(body) || _isPersonalSender(sender)) return false;
 
   final fullText = body.replaceAll(RegExp(r'\s+'), ' ');
-  final text = _removeHypotheticals(fullText);
+  final text = removeHypotheticals(fullText);
   if (!_amount.hasMatch(text)) return false;
 
   final hasMovement = _movement.hasMatch(text);
@@ -42,7 +42,7 @@ bool _isPersonalSender(String sender) =>
     !_pattern('[a-z]').hasMatch(sender) && sender.replaceAll(RegExp(r'\D'), '').length >= 10;
 
 /// Drops phrases about money that has not moved, such as "will be debited" or "if already paid".
-String _removeHypotheticals(String text) =>
+String removeHypotheticals(String text) =>
     _hypotheticals.fold(text, (result, phrase) => result.replaceAll(phrase, ' '));
 
 RegExp _pattern(String source) => RegExp(source, caseSensitive: false);
