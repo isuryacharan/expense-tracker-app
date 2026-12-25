@@ -2,7 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
 import '../../sms/sms_reader.dart';
+import '../../parsing/categorise.dart';
+import 'category_picker.dart';
 import 'transaction_format.dart';
+import 'transaction_list_controller.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({
@@ -10,11 +13,13 @@ class TransactionDetailScreen extends StatefulWidget {
     required this.transaction,
     required this.reader,
     required this.database,
+    required this.controller,
   });
 
   final SavedTransaction transaction;
   final SmsReader reader;
   final AppDatabase database;
+  final TransactionListController controller;
 
   @override
   State<TransactionDetailScreen> createState() => _TransactionDetailScreenState();
@@ -50,8 +55,39 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         transaction: transaction,
         reader: widget.reader,
         database: widget.database,
+        controller: widget.controller,
       ),
     ),
+  );
+
+  Future<void> _chooseCategory(Category? current) async {
+    final transaction = widget.transaction;
+    final choice = await pickCategory(
+      context,
+      title: transaction.title,
+      selected: current,
+      offerOnlyThisOne: merchantKey(transaction.merchant) != null,
+    );
+    if (choice != null) await widget.controller.setCategory(transaction, choice);
+  }
+
+  Widget _buildCategory() => ListenableBuilder(
+    listenable: widget.controller,
+    builder: (context, _) {
+      final category = widget.controller.categoryOf(widget.transaction);
+      if (!widget.transaction.needsCategory) {
+        // A refund takes the category of its payment.
+        return _Field('Category', category?.label);
+      }
+      return Card(
+        child: ListTile(
+          onTap: () => _chooseCategory(category),
+          leading: Icon(category?.icon ?? Icons.label_outline),
+          title: Text(category?.label ?? 'Choose category'),
+          trailing: const Icon(Icons.chevron_right),
+        ),
+      );
+    },
   );
 
   @override
@@ -77,6 +113,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                 ),
               ),
             ),
+          _buildCategory(),
           _Field('Type', transaction.kindLabel),
           _Field('Date', formatDate(transaction.occurredAt)),
           _Field('Account', transaction.account == null ? null : '•• ${transaction.account}'),

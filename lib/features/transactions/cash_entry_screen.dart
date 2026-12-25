@@ -2,15 +2,19 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
+import '../../parsing/categorise.dart';
 import '../../parsing/parse_transaction.dart';
 import '../../parsing/parsed_transaction.dart';
+import 'category_picker.dart';
 import 'transaction_format.dart';
+import 'transaction_list_controller.dart';
 
 /// Adds a cash entry, or edits [entry].
 class CashEntryScreen extends StatefulWidget {
-  const CashEntryScreen({super.key, required this.database, this.entry});
+  const CashEntryScreen({super.key, required this.database, required this.controller, this.entry});
 
   final AppDatabase database;
+  final TransactionListController controller;
   final SavedTransaction? entry;
 
   @override
@@ -23,6 +27,9 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
   late final _description = TextEditingController(text: widget.entry?.merchant);
   late Direction _direction = widget.entry?.direction ?? Direction.debit;
   late DateTime _date = widget.entry?.occurredAt ?? DateTime.now();
+
+  /// Null leaves the choice to the description.
+  late Category? _category = widget.entry?.ownCategory;
   bool _busy = false;
 
   String _initialAmount() {
@@ -54,6 +61,25 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
     setState(() => _date = DateUtils.isSameDay(picked, now) ? now : picked);
   }
 
+  Future<void> _pickCategory(Category? current) async {
+    final choice = await pickCategory(context, title: 'Category', selected: current);
+    if (choice != null && mounted) setState(() => _category = choice.category);
+  }
+
+  Widget _buildCategory() => ListenableBuilder(
+    listenable: _description,
+    builder: (context, _) {
+      final category = _category ?? widget.controller.suggestCategory(_description.text);
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        onTap: () => _pickCategory(category),
+        leading: Icon(category?.icon ?? Icons.label_outline),
+        title: const Text('Category'),
+        trailing: Text(category?.label ?? 'Choose (optional)'),
+      );
+    },
+  );
+
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     final description = _description.text.trim();
@@ -64,6 +90,7 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
         direction: _direction,
         description: description.isEmpty ? null : description,
         occurredAt: _date,
+        category: _direction == Direction.debit ? _category : null,
       ),
     );
   }
@@ -164,6 +191,7 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
               title: const Text('Date'),
               trailing: Text(formatDate(_date)),
             ),
+            if (_direction == Direction.debit) _buildCategory(),
             const SizedBox(height: 16),
             FilledButton(onPressed: _busy ? null : _save, child: const Text('Save')),
           ],

@@ -1,4 +1,5 @@
 import '../../data/app_database.dart';
+import '../../parsing/categorise.dart';
 import '../../parsing/parsed_transaction.dart';
 
 /// For example "₹1,23,456.50" or "USD 12.99".
@@ -28,6 +29,7 @@ String formatDateTime(DateTime time) {
 }
 
 extension TransactionLabels on SavedTransaction {
+  bool get needsCategory => isSpending(direction, kind, isSelfTransfer: isSelfTransfer);
   bool get isCashEntry => source == TransactionSource.manual;
   bool get isTransfer => isSelfTransfer || kind == TransactionKind.transfer;
   bool get isFailed => kind == TransactionKind.failed;

@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:expense_tracker/data/app_database.dart';
 import 'package:expense_tracker/features/transactions/transaction_format.dart';
 import 'package:expense_tracker/main.dart';
+import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:expense_tracker/sms/sms_reader.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -279,6 +280,89 @@ void main() {
       final expected = formatDate(DateTime(now.year, now.month - 1, 10));
       expect(find.textContaining(expected), findsOneWidget);
       expect(find.text('Cash'), findsOneWidget);
+    });
+  });
+
+  group('categories', () {
+    SmsMessage paid(int id, String merchant) =>
+        fakeSms(id, 'Rs ${id + 1}.00 debited from A/c XX1234 to $merchant');
+
+    testWidgets('one choice sorts every payment to a merchant', (tester) async {
+      reader.inbox = [
+        paid(0, 'DEMO PERSON'),
+        paid(1, 'DEMO STORE'),
+        paid(2, 'Demo Store'),
+        paid(3, 'NETFLIX'),
+      ];
+      await openApp(tester);
+      expect(find.text('Entertainment'), findsOneWidget);
+      expect(find.text('Choose category'), findsNWidgets(3));
+
+      await tester.tap(find.text('To sort (2)'));
+      await tester.pumpAndSettle();
+      // The most frequent merchant comes first.
+      expect(top(tester, 'DEMO STORE'), lessThan(top(tester, 'DEMO PERSON')));
+      expect(find.textContaining('2 payments'), findsOneWidget);
+      await tester.tap(find.text('DEMO STORE'));
+      await tester.pumpAndSettle();
+      expect(find.text('Only this one'), findsNothing);
+      await tester.tap(find.text('Groceries'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO STORE'), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Groceries'), findsNWidgets(2));
+      expect(find.text('To sort (1)'), findsOneWidget);
+    });
+
+    testWidgets('a choice can be for one payment only', (tester) async {
+      reader.inbox = [paid(0, 'DEMO STORE'), paid(1, 'DEMO STORE')];
+      await openApp(tester);
+      await tester.tap(find.text('−₹1.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose category'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Only this one'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Health'));
+      await tester.pumpAndSettle();
+      expect(find.text('Health'), findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Health'), findsOneWidget);
+      expect(find.text('Choose category'), findsOneWidget);
+    });
+
+    testWidgets('a cash entry suggests a category that can be changed', (tester) async {
+      await openApp(tester);
+      await tester.tap(find.byTooltip('Add cash entry'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Amount'), '20');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'What was it for? (optional)'),
+        'Tea',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Food and dining'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Family and friends'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Family and friends'), findsOneWidget);
+      expect(find.textContaining('To sort'), findsNothing);
+    });
+
+    testWidgets('income and failed payments are not asked about', (tester) async {
+      reader.inbox = [
+        fakeSms(1, 'Txn of Rs 1,500 on Card XX9876 at DEMO STORE declined'),
+        fakeSms(2, 'Rs 700 credited to A/c XX1234 from DEMO FRIEND'),
+      ];
+      await openApp(tester);
+      expect(find.text('Choose category'), findsNothing);
+      expect(find.textContaining('To sort'), findsNothing);
     });
   });
 

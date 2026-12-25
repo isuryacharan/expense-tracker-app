@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
+import '../../parsing/categorise.dart';
 import '../../parsing/parsed_transaction.dart';
 import '../../sms/sms_reader.dart';
 import '../notice.dart';
 import 'cash_entry_screen.dart';
+import 'to_sort_screen.dart';
 import 'transaction_detail_screen.dart';
 import 'transaction_format.dart';
 import 'transaction_list_controller.dart';
@@ -41,24 +43,45 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     context,
     MaterialPageRoute<void>(
       builder: (_) => transaction.isCashEntry
-          ? CashEntryScreen(database: widget.database, entry: transaction)
+          ? CashEntryScreen(database: widget.database, controller: _controller, entry: transaction)
           : TransactionDetailScreen(
               transaction: transaction,
               reader: widget.reader,
               database: widget.database,
+              controller: _controller,
             ),
     ),
   );
 
+  void _openToSort() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => ToSortScreen(controller: _controller)),
+  );
+
   void _addCash() => Navigator.push(
     context,
-    MaterialPageRoute<void>(builder: (_) => CashEntryScreen(database: widget.database)),
+    MaterialPageRoute<void>(
+      builder: (_) => CashEntryScreen(database: widget.database, controller: _controller),
+    ),
   );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Transactions')),
+      appBar: AppBar(
+        title: const Text('Transactions'),
+        actions: [
+          ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) => _controller.toSort.isEmpty
+                ? const SizedBox.shrink()
+                : TextButton(
+                    onPressed: _openToSort,
+                    child: Text('To sort (${_controller.toSort.length})'),
+                  ),
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addCash,
         tooltip: 'Add cash entry',
@@ -107,19 +130,24 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
     padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 88),
     itemCount: transactions.length,
     separatorBuilder: (_, _) => const Divider(height: 1),
-    itemBuilder: (context, index) =>
-        _TransactionRow(transactions[index], onTap: () => _open(transactions[index])),
+    itemBuilder: (context, index) => _TransactionRow(
+      transactions[index],
+      category: _controller.categoryOf(transactions[index]),
+      onTap: () => _open(transactions[index]),
+    ),
   );
 }
 
 class _TransactionRow extends StatelessWidget {
-  const _TransactionRow(this.transaction, {required this.onTap});
+  const _TransactionRow(this.transaction, {required this.category, required this.onTap});
 
   final SavedTransaction transaction;
+  final Category? category;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final category = this.category;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     // Failed payments and own transfers aren't spending, so they stand back.
@@ -136,6 +164,10 @@ class _TransactionRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(details),
+          if (category != null)
+            Text(category.label)
+          else if (transaction.needsCategory)
+            Text('Choose category', style: TextStyle(color: colors.primary)),
           if (transaction.needsReview) Text('Needs review', style: TextStyle(color: colors.error)),
         ],
       ),
