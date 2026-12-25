@@ -79,7 +79,8 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
         onTap: () => _pickCategory(category),
         leading: IconOrb(category.icon, color: category.color),
         title: 'Category',
-        trailing: _Choice(category?.label ?? 'Choose (optional)'),
+        subtitle: category?.label ?? 'Choose (optional)',
+        trailing: const RowArrow(),
       );
     },
   );
@@ -204,7 +205,8 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
                   onTap: _pickDate,
                   leading: const IconOrb(AppIcons.calendarBlankBold),
                   title: 'Date',
-                  trailing: _Choice(formatDay(_date, DateTime.now())),
+                  subtitle: formatDay(_date, DateTime.now()),
+                  trailing: const RowArrow(),
                 ),
                 if (_direction == Direction.debit) _buildCategory(),
               ],
@@ -225,29 +227,4 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
       ),
     );
   }
-}
-
-/// The current value of a row, with an arrow.
-class _Choice extends StatelessWidget {
-  const _Choice(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 6,
-    children: [
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 180),
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.body.copyWith(color: AppColors.of(context).soft),
-        ),
-      ),
-      const RowArrow(),
-    ],
-  );
 }

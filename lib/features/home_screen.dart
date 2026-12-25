@@ -199,6 +199,7 @@ class HomeTabs extends StatelessWidget {
                             const SizedBox(width: double.infinity, height: 2),
                             Text(
                               label,
+                              maxLines: 1,
                               style: AppText.small.copyWith(
                                 fontSize: 12.5,
                                 height: 1.2,

@@ -3,11 +3,20 @@ import 'dart:async';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:expense_tracker/data/app_database.dart';
+import 'package:expense_tracker/features/accounts/account_card.dart';
+import 'package:expense_tracker/features/home_screen.dart';
+import 'package:expense_tracker/features/transactions/category_picker.dart';
 import 'package:expense_tracker/features/transactions/transaction_format.dart';
+import 'package:expense_tracker/features/transactions/transaction_rows.dart';
 import 'package:expense_tracker/parsing/categorise.dart' show Category;
 import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:expense_tracker/sms/sms_reader.dart';
+import 'package:expense_tracker/ui/app_page.dart';
+import 'package:expense_tracker/ui/app_sheet.dart';
+import 'package:expense_tracker/ui/bubble_field.dart';
+import 'package:expense_tracker/ui/glass.dart';
+import 'package:expense_tracker/ui/rolling_amount.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,6 +30,11 @@ void main() {
   late Future<AppDatabase> Function() openDatabase;
   var deletions = 0;
   setUp(() {
+    // The size of a common phone.
+    final view = TestWidgetsFlutterBinding.instance.platformDispatcher.views.first;
+    view
+      ..physicalSize = const Size(1080, 2400)
+      ..devicePixelRatio = 3;
     reader = FakeSmsReader();
     suggester = FakeSuggester();
     suggesterFails = false;
@@ -38,7 +52,7 @@ void main() {
 
   /// Does nothing while the permission or database screen covers the tabs.
   Future<void> openTab(WidgetTester tester, String label) async {
-    final tab = find.widgetWithText(NavigationDestination, label);
+    final tab = find.descendant(of: find.byType(HomeTabs), matching: find.text(label));
     if (tab.evaluate().isEmpty) return;
     await tester.tap(tab);
     await tester.pumpAndSettle();
@@ -47,15 +61,41 @@ void main() {
   Future<void> openApp(WidgetTester tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
-    await openTab(tester, 'Transactions');
+    await openTab(tester, 'Activity');
   }
+
+  /// Waits for something that is saved between two animations.
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 3; i++) {
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+  }
+
+  /// A bubble, not the row in the drawer.
+  Finder bubble(String name) =>
+      find.descendant(of: find.byType(BubbleField), matching: find.text(name));
 
   /// The category list is longer than the screen.
   Future<void> choose(WidgetTester tester, String category) async {
-    final option = find.widgetWithText(ListTile, category).last;
+    final option = find.widgetWithText(CategoryOption, category).last;
     await tester.ensureVisible(option);
     await tester.pumpAndSettle();
     await tester.tap(option);
+    await settle(tester);
+  }
+
+  /// Large amounts are drawn one digit at a time.
+  Finder amount(String text) => find.byWidgetPredicate((w) => w is RollingAmount && w.text == text);
+
+  Finder inSheet(String text) =>
+      find.descendant(of: find.byType(AppSheet), matching: find.text(text));
+
+  Finder pageTitle(String text) => find.widgetWithText(PageTitle, text);
+
+  /// Overview keeps its details in a drawer at the bottom.
+  Future<void> openDrawer(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('drawer handle')));
     await tester.pumpAndSettle();
   }
 
@@ -83,11 +123,11 @@ void main() {
       await openTab(tester, 'Accounts');
       expect(find.text('Savings accounts'), findsOneWidget);
       expect(find.text('Credit cards'), findsOneWidget);
-      expect(find.text('₹960.00'), findsOneWidget);
+      expect(amount('₹960'), findsOneWidget);
       expect(find.text('Estimated · last reported 5 Jan 2026'), findsOneWidget);
-      expect(find.text('₹7,500.00'), findsOneWidget);
+      expect(amount('₹7,500'), findsOneWidget);
 
-      await tester.tap(find.widgetWithText(ListTile, 'DEMOBK •• 9876'));
+      await tester.tap(find.widgetWithText(AccountCard, 'DEMOBK •• 9876'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enter total limit'));
       await tester.pumpAndSettle();
@@ -98,19 +138,19 @@ void main() {
       await tester.enterText(find.byType(TextField), '10000');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(find.text('About ₹2,500.00 owed'), findsOneWidget);
+      expect(find.text('About ₹2,500 owed'), findsOneWidget);
     });
 
     testWidgets('can be renamed, retyped, hidden and merged', (tester) async {
       await openApp(tester);
       await openTab(tester, 'Accounts');
-      await tester.tap(find.widgetWithText(ListTile, 'DEMOBK •• 9876'));
+      await tester.tap(find.widgetWithText(AccountCard, 'DEMOBK •• 9876'));
       await tester.pumpAndSettle();
       await chooseOption(tester, 'Rename');
       await tester.enterText(find.byType(TextField), 'My card');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'My card'), findsOneWidget);
+      expect(find.widgetWithText(AccountCard, 'My card'), findsOneWidget);
 
       await chooseOption(tester, 'Change type');
       await tester.tap(find.text('Wallet'));
@@ -125,13 +165,13 @@ void main() {
       await tester.tap(find.text('My card'));
       await tester.pumpAndSettle();
       await chooseOption(tester, 'Merge into…');
-      await tester.tap(find.widgetWithText(ListTile, 'DEMOBK •• 1234').last);
+      await tester.tap(inSheet('DEMOBK •• 1234'));
       await tester.pumpAndSettle();
       expect(find.text('Hidden (1)'), findsNothing);
       await tester.tap(find.text('DEMOBK •• 1234'));
       await tester.pumpAndSettle();
       expect(find.text('Includes My card'), findsOneWidget);
-      expect(find.text('−₹500.00'), findsOneWidget);
+      expect(find.text('₹500'), findsOneWidget);
       await tester.tap(find.text('Separate'));
       await tester.pumpAndSettle();
       expect(find.text('Includes My card'), findsNothing);
@@ -141,8 +181,8 @@ void main() {
       reader.inbox = [...reader.inbox, fakeSms(3, 'Rs 70 spent on Card XX7777 at DEMO CAFE')];
       await openApp(tester);
       await openTab(tester, 'Accounts');
-      final merge = find.widgetWithText(TextButton, 'Merge');
-      bool canMerge() => tester.widget<TextButton>(merge).enabled;
+      final merge = find.widgetWithText(PillButton, 'Merge');
+      bool canMerge() => tester.widget<PillButton>(merge).onPressed != null;
 
       await tester.tap(find.text('Select'));
       await tester.pumpAndSettle();
@@ -158,17 +198,17 @@ void main() {
 
       await tester.longPress(find.text('DEMOBK •• 9876'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('DEMOBK •• 7777'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('DEMOBK •• 7777'));
       await tester.tap(find.text('DEMOBK •• 1234'));
       await tester.pumpAndSettle();
       expect(find.text('3 selected'), findsOneWidget);
       await tester.tap(merge);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(of: find.byType(SimpleDialog), matching: find.text('DEMOBK •• 1234')),
-      );
+      await tester.tap(inSheet('DEMOBK •• 1234'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AppBar, 'Accounts'), findsOneWidget);
+      expect(pageTitle('Accounts'), findsOneWidget);
       expect(find.text('DEMOBK •• 9876'), findsNothing);
       await tester.tap(find.text('DEMOBK •• 1234'));
       await tester.pumpAndSettle();
@@ -178,18 +218,22 @@ void main() {
 
     testWidgets('filter both other tabs', (tester) async {
       await openApp(tester);
-      expect(find.widgetWithText(ChoiceChip, 'Cash'), findsNothing);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'DEMOBK •• 9876'));
+      expect(find.widgetWithText(GlassChip, 'Cash'), findsNothing);
+      final chip = find.widgetWithText(GlassChip, 'DEMOBK •• 9876');
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
       await tester.pumpAndSettle();
       expect(find.text('DEMO MART'), findsOneWidget);
       expect(find.text('DEMO TEA'), findsNothing);
 
       await openTab(tester, 'Overview');
-      final chip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'DEMOBK •• 9876'));
-      expect(chip.selected, isTrue);
-      expect(find.text('Total spent · DEMOBK •• 9876'), findsOneWidget);
-      await tester.tap(find.widgetWithText(ChoiceChip, 'All accounts'));
-      await openTab(tester, 'Transactions');
+      expect(find.bySemanticsLabel(RegExp('Total spent from DEMOBK •• 9876')), findsOneWidget);
+      await tester.tap(find.byTooltip('Choose account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All accounts'));
+      await tester.pumpAndSettle();
+      await openTab(tester, 'Activity');
       expect(find.text('DEMO TEA'), findsOneWidget);
     });
   });
@@ -206,19 +250,17 @@ void main() {
     expect(find.text('Select duplicates'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Transactions'), findsOneWidget);
+    expect(pageTitle('Activity'), findsOneWidget);
 
     await tester.longPress(find.text('DEMO TEA'));
     await tester.pumpAndSettle();
-    final merge = find.widgetWithText(TextButton, 'Merge');
-    expect(tester.widget<TextButton>(merge).enabled, isFalse);
+    final merge = find.widgetWithText(PillButton, 'Merge');
+    expect(tester.widget<PillButton>(merge).onPressed, isNull);
     await tester.tap(find.text('OTHER CAFE'));
     await tester.pumpAndSettle();
     await tester.tap(merge);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.descendant(of: find.byType(SimpleDialog), matching: find.text('DEMO TEA')),
-    );
+    await tester.tap(inSheet('DEMO TEA'));
     await tester.pumpAndSettle();
     expect(find.text('OTHER CAFE'), findsNothing);
     expect(find.text('DEMO SHOP'), findsOneWidget);
@@ -250,9 +292,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(kept));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(TextButton, 'Merge'));
+      await tester.tap(find.widgetWithText(PillButton, 'Merge'));
       await tester.pumpAndSettle();
-      await tester.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text(kept)));
+      await tester.tap(inSheet(kept));
       await tester.pumpAndSettle();
       expect(find.text(first), findsNothing);
       expect(find.text(kept), findsOneWidget);
@@ -260,8 +302,7 @@ void main() {
 
     await openApp(tester);
     await openTab(tester, 'Overview');
-    await tester.scrollUntilVisible(find.text('Not sorted'), 200);
-    await tester.tap(find.text('Not sorted'));
+    await tester.tap(bubble('Not sorted'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Select to merge'), findsOneWidget);
 
@@ -270,10 +311,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(AppBar, 'Not sorted'), findsOneWidget);
+    expect(find.text('Not sorted'), findsOneWidget);
 
     await merge('DEMO ONE', 'OTHER TWO');
-    expect(find.text('₹80.00'), findsOneWidget);
+    expect(amount('₹80'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
@@ -281,7 +322,7 @@ void main() {
     await tester.tap(find.text('DEMOBK •• 1234'));
     await tester.pumpAndSettle();
     await merge('OTHER TWO', 'LAST THREE');
-    expect(find.widgetWithText(AppBar, 'DEMOBK •• 1234'), findsOneWidget);
+    expect(find.widgetWithText(AccountCard, 'DEMOBK •• 1234'), findsOneWidget);
   });
 
   group('permission', () {
@@ -293,10 +334,10 @@ void main() {
       expect(find.textContaining('Everything stays on this phone'), findsOneWidget);
       expect(reader.readOffsets, isEmpty);
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Allow SMS access'));
+      await tester.tap(find.widgetWithText(PillButton, 'Allow SMS access'));
       await tester.pumpAndSettle();
-      await openTab(tester, 'Transactions');
-      expect(find.text('−₹1.00'), findsOneWidget);
+      await openTab(tester, 'Activity');
+      expect(find.text('₹1'), findsOneWidget);
     });
 
     testWidgets('lets the user try again after denying', (tester) async {
@@ -304,7 +345,7 @@ void main() {
         ..granted = false
         ..requestResult = SmsPermission.denied;
       await openApp(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Allow SMS access'));
+      await tester.tap(find.widgetWithText(PillButton, 'Allow SMS access'));
       await tester.pumpAndSettle();
       expect(find.textContaining('SMS access was denied'), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
@@ -315,7 +356,7 @@ void main() {
         ..granted = false
         ..requestResult = SmsPermission.blocked;
       await openApp(tester);
-      await tester.tap(find.widgetWithText(FilledButton, 'Allow SMS access'));
+      await tester.tap(find.widgetWithText(PillButton, 'Allow SMS access'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Open app settings'));
       expect(reader.settingsOpened, 1);
@@ -356,13 +397,13 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(deletions, 1);
-      await openTab(tester, 'Transactions');
-      expect(find.text('−₹1.00'), findsOneWidget);
+      await openTab(tester, 'Activity');
+      expect(find.text('₹1'), findsOneWidget);
     });
   });
 
   group('transaction list', () {
-    testWidgets('shows a spinner during the first import', (tester) async {
+    testWidgets('shows that it is reading during the first import', (tester) async {
       reader.readGate = Completer();
       await tester.pumpWidget(app());
       for (var i = 0; i < 5; i++) {
@@ -382,8 +423,8 @@ void main() {
         fakeDebit(3),
       ];
       await openApp(tester);
-      expect(top(tester, '−₹1.00'), lessThan(top(tester, '−₹4.00')));
-      expect(find.byType(ListTile), findsNWidgets(2));
+      expect(top(tester, '₹1'), lessThan(top(tester, '₹4')));
+      expect(find.byType(TransactionRow), findsNWidgets(2));
     });
 
     testWidgets('recovers from a read error', (tester) async {
@@ -395,7 +436,7 @@ void main() {
         ..inbox = [fakeDebit(0)];
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
-      expect(find.text('−₹1.00'), findsOneWidget);
+      expect(find.text('₹1'), findsOneWidget);
     });
 
     testWidgets('adds a new transaction once the inbox has it', (tester) async {
@@ -406,12 +447,12 @@ void main() {
         ..add(fakeSms(3, '654321 is your OTP'))
         ..add(arrived);
       await tester.pump(const Duration(milliseconds: 400));
-      expect(find.byType(ListTile), findsOneWidget);
+      expect(find.byType(TransactionRow), findsOneWidget);
 
       reader.inbox = [arrived, ...reader.inbox];
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      expect(top(tester, '−₹5.00'), lessThan(top(tester, '−₹10.00')));
+      expect(top(tester, '₹5'), lessThan(top(tester, '₹10')));
     });
 
     testWidgets('marks failed, received and unclear transactions', (tester) async {
@@ -421,9 +462,9 @@ void main() {
         fakeSms(3, 'Txn of Rs 80 on A/c XX1234 successful'),
       ];
       await openApp(tester);
-      expect(find.text('₹1,500.00'), findsOneWidget);
+      expect(find.text('₹1,500'), findsOneWidget);
       expect(find.textContaining('Failed'), findsOneWidget);
-      expect(find.text('+₹700.00'), findsOneWidget);
+      expect(find.text('+₹700'), findsOneWidget);
       expect(find.text('Needs review'), findsOneWidget);
     });
   });
@@ -436,7 +477,7 @@ void main() {
         fakeSms(2, body),
       ];
       await openApp(tester);
-      expect(find.byType(ListTile), findsOneWidget);
+      expect(find.byType(TransactionRow), findsOneWidget);
       await tester.tap(find.text('DEMO SHOP'));
       await tester.pumpAndSettle();
       expect(find.text('DEMOBK •• 9876'), findsOneWidget);
@@ -448,7 +489,7 @@ void main() {
       reader.inbox = [fakeDebit(0)];
       await openApp(tester);
       reader.inbox = [];
-      await tester.tap(find.text('−₹1.00'));
+      await tester.tap(find.text('₹1'));
       await tester.pumpAndSettle();
       expect(find.text('This message is no longer in your SMS inbox.'), findsOneWidget);
     });
@@ -459,7 +500,7 @@ void main() {
         fakeSms(20, 'Rs 500 spent on Card XX9876 at DEMO SHOP'),
       ];
       await openApp(tester);
-      await tester.tap(find.text('+₹500.00'));
+      await tester.tap(find.text('+₹500'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Original payment'));
       await tester.pumpAndSettle();
@@ -485,7 +526,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Vegetables'), findsOneWidget);
-      expect(find.text('−₹49.50'), findsOneWidget);
+      expect(find.text('₹49.50'), findsOneWidget);
       expect(find.textContaining('Cash paid'), findsOneWidget);
 
       await tester.tap(find.text('Vegetables'));
@@ -495,7 +536,7 @@ void main() {
       await enter(tester, 'Amount', '60');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
-      expect(find.text('+₹60.00'), findsOneWidget);
+      expect(find.text('+₹60'), findsOneWidget);
 
       await tester.tap(find.text('Vegetables'));
       await tester.pumpAndSettle();
@@ -521,7 +562,6 @@ void main() {
       await tester.tap(find.byTooltip('Previous month'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('10'));
-      await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
@@ -547,27 +587,36 @@ void main() {
       expect(find.text('Subscriptions'), findsOneWidget);
       expect(find.text('Choose category'), findsNWidgets(3));
 
-      await tester.tap(find.text('To sort (2)'));
+      await tester.tap(find.text('2 places need a category'));
       await tester.pumpAndSettle();
       // The most frequent merchant comes first.
-      expect(top(tester, 'DEMO STORE'), lessThan(top(tester, 'DEMO PERSON')));
+      expect(find.text('2 to sort'), findsOneWidget);
+      expect(find.text('DEMO STORE'), findsOneWidget);
       expect(find.textContaining('2 payments'), findsOneWidget);
-      await tester.tap(find.text('DEMO STORE'));
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO PERSON'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO STORE'), findsOneWidget);
+
+      await tester.tap(find.text('All categories'));
       await tester.pumpAndSettle();
       expect(find.text('Only this one'), findsNothing);
       await choose(tester, 'Groceries');
       expect(find.text('DEMO STORE'), findsNothing);
+      expect(find.text('1 to sort'), findsOneWidget);
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Groceries'), findsNWidgets(2));
-      expect(find.text('To sort (1)'), findsOneWidget);
+      expect(find.text('One place needs a category'), findsOneWidget);
     });
 
     testWidgets('a choice can be for one payment only', (tester) async {
       reader.inbox = [paid(0, 'DEMO STORE'), paid(1, 'DEMO STORE')];
       await openApp(tester);
-      await tester.tap(find.text('−₹1.00'));
+      await tester.tap(find.text('₹1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choose category'));
       await tester.pumpAndSettle();
@@ -576,7 +625,7 @@ void main() {
       await choose(tester, 'Health');
       expect(find.text('Health'), findsOneWidget);
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Health'), findsOneWidget);
       expect(find.text('Choose category'), findsOneWidget);
@@ -598,7 +647,7 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Family and friends'), findsOneWidget);
-      expect(find.textContaining('To sort'), findsNothing);
+      expect(find.text('To sort'), findsNothing);
     });
 
     testWidgets('a suggestion can be confirmed or changed', (tester) async {
@@ -619,21 +668,25 @@ void main() {
       expect(find.text('Choose category'), findsOneWidget);
 
       // The one that needs an answer comes first, with its guesses on top.
-      await tester.tap(find.text('To sort (3)'));
+      await tester.tap(find.text('3 places need a category'));
       await tester.pumpAndSettle();
-      expect(top(tester, 'DEMO PERSON'), lessThan(top(tester, 'DEMO BUNK')));
-      await tester.tap(find.text('DEMO PERSON'));
+      expect(find.text('DEMO PERSON'), findsOneWidget);
+      await tester.tap(find.text('All categories'));
       await tester.pumpAndSettle();
       expect(top(tester, 'Best guesses'), lessThan(top(tester, 'Everyday')));
-      await tester.tap(find.text('Gifts and donations').first);
+      Navigator.pop(tester.element(find.text('Best guesses')));
       await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(GlassBubble, 'Gifts and donations'));
+      await settle(tester);
 
-      await tester.tap(find.byTooltip('Confirm Fuel'));
-      await tester.pumpAndSettle();
+      expect(find.text('DEMO BUNK'), findsOneWidget);
+      expect(find.text('Suggested: Fuel'), findsOneWidget);
+      await tester.tap(find.widgetWithText(GlassBubble, 'Fuel'));
+      await settle(tester);
       expect(find.text('DEMO BUNK'), findsNothing);
       expect(suggester.learned, {'DEMO PERSON': Category.gifts, 'DEMO BUNK': Category.fuel});
 
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
       expect(find.text('Fuel'), findsOneWidget);
       await tester.tap(find.text('DEMO STORE'));
@@ -649,7 +702,7 @@ void main() {
     testWidgets('"Only this one" and automatic categories are not learned', (tester) async {
       reader.inbox = [paid(0, 'DEMO STORE'), paid(1, 'DEMO STORE'), paid(2, 'NETFLIX')];
       await openApp(tester);
-      await tester.tap(find.text('−₹1.00'));
+      await tester.tap(find.text('₹1'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choose category'));
       await tester.pumpAndSettle();
@@ -665,11 +718,8 @@ void main() {
       await openApp(tester);
       expect(find.text('Choose category'), findsOneWidget);
       await openTab(tester, 'Overview');
-      await tester.scrollUntilVisible(
-        find.textContaining('Suggestions don’t work'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await openDrawer(tester);
+      expect(find.textContaining('Suggestions don’t work'), findsOneWidget);
     });
 
     testWidgets('income and failed payments are not asked about', (tester) async {
@@ -679,7 +729,7 @@ void main() {
       ];
       await openApp(tester);
       expect(find.text('Choose category'), findsNothing);
-      expect(find.textContaining('To sort'), findsNothing);
+      expect(find.text('To sort'), findsNothing);
     });
   });
 
@@ -702,16 +752,23 @@ void main() {
       ];
       await openApp(tester);
       await openTab(tester, 'Overview');
-      expect(find.text('₹500.00'), findsOneWidget);
-      expect(find.textContaining('₹400.00 more than by this day in'), findsOneWidget);
-      expect(find.text('₹9,000.00'), findsOneWidget);
-      expect(find.text('₹2,000.00'), findsOneWidget);
-      expect(top(tester, 'Subscriptions'), lessThan(top(tester, 'Not sorted')));
+      expect(amount('₹500'), findsOneWidget);
+      expect(find.textContaining('₹400 more than by this day in'), findsOneWidget);
+      await openDrawer(tester);
+      expect(find.text('₹9,000'), findsOneWidget);
+      expect(find.text('₹2,000'), findsOneWidget);
+      double row(String name) => tester.getTopLeft(find.widgetWithText(AppRow, name)).dy;
+      expect(row('Subscriptions'), lessThan(row('Not sorted')));
 
-      await tester.tap(find.text('Subscriptions'));
+      await openDrawer(tester);
+      await tester.tap(bubble('Subscriptions'));
       await tester.pumpAndSettle();
+      expect(amount('₹300'), findsOneWidget);
       expect(find.text('NETFLIX'), findsOneWidget);
       expect(find.text('DEMO PERSON'), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(bubble('Subscriptions'), findsOneWidget);
     });
 
     testWidgets('shows investments apart, and how good suggestions are', (tester) async {
@@ -724,7 +781,9 @@ void main() {
       ];
       await openApp(tester);
       await openTab(tester, 'Overview');
-      expect(find.text('₹300.00'), findsNWidgets(3)); // Total, category and merchant.
+      expect(amount('₹300'), findsOneWidget);
+      await openDrawer(tester);
+      expect(find.widgetWithText(AppRow, '₹300'), findsNWidgets(2)); // Category and merchant.
       expect(find.textContaining('12 merchants you sorted'), findsOneWidget);
       await tester.tap(find.text('Investments and savings'));
       await tester.pumpAndSettle();
@@ -736,7 +795,7 @@ void main() {
       reader.inbox = [sms(1, old, 'Rs 100 debited from A/c XX1234 to DEMO STORE')];
       await openApp(tester);
       await openTab(tester, 'Overview');
-      expect(find.text('Last 6 months'), findsOneWidget);
+      expect(find.textContaining('6 months to'), findsNothing);
       for (var i = 0; i < 6; i++) {
         await tester.tap(find.byTooltip('Previous month'));
         await tester.pumpAndSettle();
@@ -751,30 +810,105 @@ void main() {
       ];
       await openApp(tester);
       await openTab(tester, 'Overview');
-      expect(find.text(monthName(now)), findsOneWidget);
+      expect(find.text(monthTitle(now, now)), findsOneWidget);
 
       await tester.tap(find.byTooltip('Previous month'));
       await tester.pumpAndSettle();
-      expect(find.text(monthName(lastMonth)), findsOneWidget);
-      expect(find.text('₹100.00'), findsWidgets);
-      final previous = find.ancestor(
-        of: find.byIcon(Icons.chevron_left),
-        matching: find.byType(IconButton),
+      expect(find.text(monthTitle(lastMonth, now)), findsOneWidget);
+      expect(amount('₹100'), findsOneWidget);
+      final previous = find.byWidgetPredicate(
+        (widget) => widget is RoundButton && widget.tooltip == 'Previous month',
       );
-      expect(tester.widget<IconButton>(previous).onPressed, isNull);
+      expect(tester.widget<RoundButton>(previous).onPressed, isNull);
 
       await tester.tap(find.text(shortMonth(now)));
       await tester.pumpAndSettle();
-      expect(find.text(monthName(now)), findsOneWidget);
+      expect(find.text(monthTitle(now, now)), findsOneWidget);
     });
   });
+
+  for (final (name, size, scale) in [
+    ('a small phone with large text', const Size(960, 1920), 1.6),
+    ('a tablet', const Size(2400, 3600), 1.0),
+  ]) {
+    // A layout that doesn't fit fails the test.
+    testWidgets('every screen fits $name, in the dark', (tester) async {
+      tester.view.physicalSize = size;
+      tester.platformDispatcher
+        ..textScaleFactorTestValue = scale
+        ..platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      final now = DateTime.now();
+      reader.inbox = [
+        for (final (index, body) in [
+          'Rs 40.00 debited from A/c XX1234 to DEMO TEA. Avl Bal Rs 12,34,567.00',
+          'Rs 1,23,456.50 spent on Card XX9876 at A SHOP WITH A VERY LONG NAME INDEED',
+          'Rs 700 credited to A/c XX1234 from DEMO FRIEND',
+          'Rs 300 debited from A/c XX1234 to NETFLIX',
+        ].indexed)
+          SmsMessage(
+            id: '$index',
+            sender: 'AD-DEMOBK-S',
+            body: body,
+            receivedAt: now.subtract(Duration(minutes: index)),
+          ),
+      ];
+      Future<void> open(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> back() async {
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await openApp(tester);
+      await open(find.text('To sort'));
+      await open(find.text('All categories'));
+      await back();
+      await back();
+      await open(find.byTooltip('Add cash entry'));
+      await open(find.text('Date'));
+      await back();
+      await back();
+      await open(find.byType(TransactionRow).first);
+      await back();
+      await openTab(tester, 'Accounts');
+      await open(find.byType(AccountCard).first);
+      await open(find.byTooltip('Account options'));
+      await open(find.text('Rename'));
+      await back();
+      await back();
+      await openTab(tester, 'Overview');
+      await openDrawer(tester);
+      await back();
+    });
+  }
 
   test('formatMoney', () {
     expect(formatMoney(5, 'INR'), '₹0.05');
     expect(formatMoney(99999, 'INR'), '₹999.99');
     expect(formatMoney(12345650, 'INR'), '₹1,23,456.50');
-    expect(formatMoney(1234567800, 'INR'), '₹1,23,45,678.00');
+    expect(formatMoney(1234567800, 'INR'), '₹1,23,45,678');
     expect(formatMoney(123456799, 'USD'), 'USD 1,234,567.99');
+  });
+
+  test('formatCompact', () {
+    expect(formatCompact(95000), '₹950');
+    expect(formatCompact(1234500), '₹12k');
+    expect(formatCompact(9999900), '₹1L');
+    expect(formatCompact(12500000), '₹1.3L');
+    expect(formatCompact(-50000), '−₹500');
+  });
+
+  test('formatDay', () {
+    final now = DateTime(2026, 1, 5, 8);
+    expect(formatDay(DateTime(2026, 1, 5, 23), now), 'Today');
+    expect(formatDay(DateTime(2026, 1, 4), now), 'Yesterday');
+    expect(formatDay(DateTime(2026, 1, 3), now), '3 Jan 2026');
   });
 
   test('formatDateTime', () {

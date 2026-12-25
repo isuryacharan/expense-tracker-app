@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -75,12 +77,16 @@ class _ToSortScreenState extends State<ToSortScreen> with TickerProviderStateMix
           box.localToGlobal(box.size.center(Offset.zero));
     }
     await _drop.forward(from: 0);
-    await HapticFeedback.mediumImpact();
-    await controller.sortGroup(group, category);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    _drop.value = 0;
-    await _arrive.forward(from: 0);
+    unawaited(HapticFeedback.mediumImpact());
+    try {
+      await controller.sortGroup(group, category);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+        _drop.value = 0;
+        _arrive.forward(from: 0);
+      }
+    }
   }
 
   Future<void> _chooseOther(UnsortedGroup group) async {

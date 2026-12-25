@@ -75,10 +75,16 @@ class _TransactionRowsState extends State<TransactionRows> {
       final day = DateUtils.dateOnly(transactions[start].occurredAt);
       var end = start;
       var spent = 0;
+      var payments = 0;
       while (end < transactions.length && DateUtils.isSameDay(transactions[end].occurredAt, day)) {
         final t = transactions[end++];
-        if (t.currency == 'INR' && t.needsCategory) spent += t.amountMinor;
+        if (t.currency == 'INR' && t.needsCategory) {
+          spent += t.amountMinor;
+          payments++;
+        }
       }
+      // One payment would only repeat its own amount.
+      if (payments < 2) spent = 0;
       items.add((day: day, spent: spent, transaction: null, isFirst: false, isLast: false));
       for (var i = start; i < end; i++) {
         items.add((
