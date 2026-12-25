@@ -66,7 +66,11 @@ class _OverviewScreenState extends State<OverviewScreen> {
           onPrevious: month.isAfter(oldest) ? () => _choose(_addMonths(month, -1)) : null,
           onNext: month.isBefore(currentMonth) ? () => _choose(_addMonths(month, 1)) : null,
         ),
-        _Total(summary: summary, comparison: _compare(transactions, months, month, now)),
+        _Total(
+          summary: summary,
+          account: widget.controller.accountFilterLabel,
+          comparison: _compare(transactions, months, month, now),
+        ),
         _Heading(isRecent ? 'Last 6 months' : '6 months to ${shortMonth(month)} ${month.year}'),
         MonthChart(
           selected: month,
@@ -202,9 +206,12 @@ class _MonthSwitcher extends StatelessWidget {
 }
 
 class _Total extends StatelessWidget {
-  const _Total({required this.summary, required this.comparison});
+  const _Total({required this.summary, required this.account, required this.comparison});
 
   final MonthSummary summary;
+
+  /// Null when the total is for all accounts.
+  final String? account;
   final String? comparison;
 
   @override
@@ -217,7 +224,11 @@ class _Total extends StatelessWidget {
       child: Column(
         spacing: 4,
         children: [
-          Text('Total spent', style: muted),
+          Text(
+            account == null ? 'Total spent' : 'Total spent · $account',
+            style: muted,
+            textAlign: TextAlign.center,
+          ),
           FittedBox(child: Text(formatTotal(summary.spent), style: theme.textTheme.displaySmall)),
           if (comparison != null) Text(comparison!, style: muted, textAlign: TextAlign.center),
           if (review > 0)

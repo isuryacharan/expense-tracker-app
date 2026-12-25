@@ -63,3 +63,5 @@ Work on one milestone at a time. Do not build ahead.
 5. Dashboard: monthly total, category split, trend, top merchants. The owner decided against
    backup and restore
 6. Small on-device ML model for unseen merchants. It only sees the merchant's name
+7. Accounts: found in the messages by bank and last digits (`lib/parsing/accounts.dart`), with the
+   last reported balance adjusted by later payments. The owner can rename, retype, merge and hide

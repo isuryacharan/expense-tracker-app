@@ -148,6 +148,7 @@ void main() {
       await openTab(tester, 'Overview');
       final chip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'DEMOBK •• 9876'));
       expect(chip.selected, isTrue);
+      expect(find.text('Total spent · DEMOBK •• 9876'), findsOneWidget);
       await tester.tap(find.widgetWithText(ChoiceChip, 'All accounts'));
       await openTab(tester, 'Transactions');
       expect(find.text('DEMO TEA'), findsOneWidget);

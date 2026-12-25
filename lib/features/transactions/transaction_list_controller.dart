@@ -108,6 +108,9 @@ class TransactionListController extends ChangeNotifier {
   /// A key from [accountFilters], or null for everything.
   String? accountFilter;
 
+  String? get accountFilterLabel =>
+      accountFilters.where((option) => option.$1 == accountFilter).firstOrNull?.$2;
+
   /// The transactions that match [accountFilter].
   List<SavedTransaction> filteredTransactions = const [];
 
