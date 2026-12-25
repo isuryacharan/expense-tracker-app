@@ -37,6 +37,7 @@ Play Store release, no iOS version, no backend, no login.
   approved design is `design/prototype/index.html`
 - Bubbles are drawn by `shaders/bubble.frag` and moved by `lib/ui/bubble_field.dart`. The movement
   must come to rest, to save battery
+- Motion uses the springs in `lib/ui/springs.dart`. They pass their end, so don't use them for opacity
 - Inter Tight (OFL) and Phosphor icons (MIT) are bundled in `assets/fonts`. A new icon only needs its
   code point in `lib/ui/app_icons.dart`
 - Category model: MiniLM (Apache-2.0, frozen) run by flutter_onnxruntime, plus a small layer in Dart
