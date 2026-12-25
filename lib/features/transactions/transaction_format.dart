@@ -28,18 +28,21 @@ String formatDateTime(DateTime time) {
 }
 
 extension TransactionLabels on SavedTransaction {
+  bool get isCashEntry => source == TransactionSource.manual;
   bool get isTransfer => isSelfTransfer || kind == TransactionKind.transfer;
   bool get isFailed => kind == TransactionKind.failed;
 
   String get title =>
       merchant ??
       switch (kind) {
+        _ when isCashEntry => 'Cash',
         _ when isTransfer => 'Own transfer',
         TransactionKind.cashWithdrawal => 'Cash withdrawal',
         _ => sender ?? 'Unknown',
       };
 
   String get kindLabel => switch (kind) {
+    _ when isCashEntry => direction == Direction.debit ? 'Cash paid' : 'Cash received',
     _ when isTransfer => 'Transfer',
     TransactionKind.refund => 'Refund',
     TransactionKind.failed => 'Failed',

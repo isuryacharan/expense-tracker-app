@@ -217,6 +217,71 @@ void main() {
     });
   });
 
+  group('cash entry', () {
+    Future<void> enter(WidgetTester tester, String label, String text) =>
+        tester.enterText(find.widgetWithText(TextFormField, label), text);
+
+    testWidgets('adds, edits and deletes', (tester) async {
+      await openApp(tester);
+      await tester.tap(find.byTooltip('Add cash entry'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Enter an amount'), findsOneWidget);
+
+      await enter(tester, 'Amount', '49.50');
+      await enter(tester, 'What was it for? (optional)', 'Vegetables');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Vegetables'), findsOneWidget);
+      expect(find.text('−₹49.50'), findsOneWidget);
+      expect(find.textContaining('Cash paid'), findsOneWidget);
+
+      await tester.tap(find.text('Vegetables'));
+      await tester.pumpAndSettle();
+      expect(find.text('49.50'), findsOneWidget);
+      await tester.tap(find.text('Received'));
+      await enter(tester, 'Amount', '60');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('+₹60.00'), findsOneWidget);
+
+      await tester.tap(find.text('Vegetables'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit cash'), findsOneWidget);
+      await tester.tap(find.byTooltip('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(find.text('No transactions yet'), findsOneWidget);
+    });
+
+    testWidgets('can have an earlier date', (tester) async {
+      await openApp(tester);
+      await tester.tap(find.byTooltip('Add cash entry'));
+      await tester.pumpAndSettle();
+      await enter(tester, 'Amount', '20');
+      await tester.tap(find.text('Date'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('10'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      final now = DateTime.now();
+      final expected = formatDate(DateTime(now.year, now.month - 1, 10));
+      expect(find.textContaining(expected), findsOneWidget);
+      expect(find.text('Cash'), findsOneWidget);
+    });
+  });
+
   test('formatMoney', () {
     expect(formatMoney(5, 'INR'), '₹0.05');
     expect(formatMoney(99999, 'INR'), '₹999.99');

@@ -76,6 +76,47 @@ class AppDatabase extends _$AppDatabase {
   Future<List<SavedTransaction>> duplicatesOf(int id) =>
       (select(transactions)..where((t) => t.duplicateOf.equals(id))).get();
 
+  /// Adds a cash entry, or changes the one with [id]. [description] says what it was for.
+  Future<void> saveCashEntry({
+    int? id,
+    required int amountMinor,
+    required Direction direction,
+    required String? description,
+    required DateTime occurredAt,
+  }) async {
+    if (id != null) {
+      await (update(transactions)..where((t) => _isCashEntry(t, id))).write(
+        TransactionsCompanion(
+          amountMinor: Value(amountMinor),
+          direction: Value(direction),
+          merchant: Value(description),
+          occurredAt: Value(occurredAt),
+        ),
+      );
+      return;
+    }
+    await into(transactions).insert(
+      TransactionsCompanion.insert(
+        amountMinor: amountMinor,
+        currency: 'INR',
+        direction: direction,
+        kind: TransactionKind.payment,
+        merchant: Value(description),
+        occurredAt: occurredAt,
+        needsReview: false,
+        source: TransactionSource.manual,
+        receivedAt: DateTime.now(),
+      ),
+    );
+  }
+
+  Future<void> deleteCashEntry(int id) =>
+      (delete(transactions)..where((t) => _isCashEntry(t, id))).go();
+
+  /// SMS transactions are read-only.
+  Expression<bool> _isCashEntry($TransactionsTable t, int id) =>
+      t.id.equals(id) & t.source.equalsValue(TransactionSource.manual);
+
   Future<ImportState?> importState() => select(importStates).getSingleOrNull();
 
   Future<void> saveImportState({required DateTime importedUpTo, required int parserVersion}) =>
@@ -108,9 +149,12 @@ class AppDatabase extends _$AppDatabase {
     }
   });
 
-  /// Works out duplicates, refunds and self-transfers for everything saved so far.
+  /// Works out duplicates, refunds and self-transfers for everything saved so far. Cash entries
+  /// are left out, because an equal amount in an SMS is a different transaction.
   Future<void> updateMatches() => transaction(() async {
-    final rows = await select(transactions).get();
+    final rows = await (select(
+      transactions,
+    )..where((t) => t.source.equalsValue(TransactionSource.manual).not())).get();
     final matches = matchTransactions(
       rows.map(
         (row) => MatchCandidate(

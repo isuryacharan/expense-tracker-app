@@ -4,6 +4,7 @@ import '../../data/app_database.dart';
 import '../../parsing/parsed_transaction.dart';
 import '../../sms/sms_reader.dart';
 import '../notice.dart';
+import 'cash_entry_screen.dart';
 import 'transaction_detail_screen.dart';
 import 'transaction_format.dart';
 import 'transaction_list_controller.dart';
@@ -39,18 +40,30 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   void _open(SavedTransaction transaction) => Navigator.push(
     context,
     MaterialPageRoute<void>(
-      builder: (_) => TransactionDetailScreen(
-        transaction: transaction,
-        reader: widget.reader,
-        database: widget.database,
-      ),
+      builder: (_) => transaction.isCashEntry
+          ? CashEntryScreen(database: widget.database, entry: transaction)
+          : TransactionDetailScreen(
+              transaction: transaction,
+              reader: widget.reader,
+              database: widget.database,
+            ),
     ),
+  );
+
+  void _addCash() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => CashEntryScreen(database: widget.database)),
   );
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Transactions')),
+      floatingActionButton: FloatingActionButton(
+        onPressed: _addCash,
+        tooltip: 'Add cash entry',
+        child: const Icon(Icons.add),
+      ),
       body: ListenableBuilder(listenable: _controller, builder: (context, _) => _buildBody()),
     );
   }
@@ -90,7 +103,8 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
 
   Widget _buildList(List<SavedTransaction> transactions) => ListView.separated(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
+    // Leaves room to scroll the last row above the add button.
+    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 88),
     itemCount: transactions.length,
     separatorBuilder: (_, _) => const Divider(height: 1),
     itemBuilder: (context, index) =>

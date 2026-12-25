@@ -59,7 +59,7 @@ List<_Amount> _findAmounts(String text) {
     final likely = <_Amount>[];
     for (final match in pattern.allMatches(text)) {
       final hasCurrency = pattern == _currencyFirst;
-      final minor = _toMinor(match.group(hasCurrency ? 2 : 1)!);
+      final minor = toMinor(match.group(hasCurrency ? 2 : 1)!);
       if (minor == null || minor == 0) continue;
       final amount = (minor: minor, currency: hasCurrency ? _currencyCode(match.group(1)!) : 'INR');
       all.add(amount);
@@ -72,8 +72,16 @@ List<_Amount> _findAmounts(String text) {
   return const [];
 }
 
+/// Reads an amount typed by the owner, or returns null when it isn't a positive amount in rupees.
+int? parseTypedAmount(String input) {
+  final text = input.replaceAll(RegExp(r'[₹,\s]'), '');
+  if (!RegExp(r'^\d{1,9}(\.\d{0,2})?$|^\.\d{1,2}$').hasMatch(text)) return null;
+  final minor = toMinor(text.startsWith('.') ? '0$text' : text)!;
+  return minor == 0 ? null : minor;
+}
+
 /// "1,250.5" becomes 125050. Works on the digits, so no decimal is ever stored as a float.
-int? _toMinor(String number) {
+int? toMinor(String number) {
   final parts = number.replaceAll(',', '').split('.');
   if (parts[0].length > 12) return null;
   final fraction = parts.length > 1 ? parts[1].padRight(2, '0') : '00';
