@@ -113,7 +113,7 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
       [for (final bubble in widget.bubbles) bubble.weight],
       area: _size.width * _size.height * 0.56,
       smallest: 25,
-      largest: min(_size.width * 0.215, _size.height * 0.3),
+      largest: min(_size.width * 0.25, _size.height * 0.34),
     );
     final old = {for (final body in _bodies) body.data.id: body};
     var changed = false;

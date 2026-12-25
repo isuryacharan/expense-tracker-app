@@ -156,6 +156,8 @@ class HomeTabs extends StatelessWidget {
     return Glass(
       blur: true,
       radius: tabsHeight / 2,
+      // Stays readable over a list.
+      color: colors.surface.withValues(alpha: 0.74),
       padding: const EdgeInsets.all(5),
       child: SizedBox(
         width: 264,
@@ -173,7 +175,7 @@ class HomeTabs extends StatelessWidget {
                   painter: GlassPainter(
                     colors,
                     radius: 26,
-                    color: colors.isDark ? const Color(0x24FFFFFF) : const Color(0xD9FFFFFF),
+                    color: colors.isDark ? const Color(0x24FFFFFF) : const Color(0x14000000),
                   ),
                 ),
               ),

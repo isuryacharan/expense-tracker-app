@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../parsing/accounts.dart';
@@ -61,7 +62,12 @@ class _AccountCardState extends State<AccountCard> {
       onPointerUp: (_) => _letGo(),
       onPointerCancel: (_) => _letGo(),
       child: GestureDetector(
-        onTap: widget.onTap,
+        onTap: widget.onTap == null
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                widget.onTap!();
+              },
         onLongPress: widget.onLongPress,
         child: TweenAnimationBuilder(
           tween: Tween(end: _tilt),
@@ -147,7 +153,7 @@ class _AccountCardState extends State<AccountCard> {
             else
               RollingAmount(
                 formatTotal(balance.minor),
-                style: AppText.bigAmount.copyWith(fontSize: 34, letterSpacing: -1.5),
+                style: AppText.bigAmount.copyWith(fontSize: 34, letterSpacing: -1),
               ),
             const SizedBox(height: 2),
             Text(widget.explanation ?? _shortExplanation(balance, isCard: isCard), style: soft),

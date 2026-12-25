@@ -14,7 +14,7 @@ void main() {
 
     test('grow with the amount, within the limits', () {
       final result = radii([500000, 100000, 20000, 0, -300]);
-      expect(result, orderedEquals([...result]..sort((a, b) => b.compareTo(a))));
+      expect(result, orderedEquals(<double>[...result]..sort((a, b) => b.compareTo(a))));
       expect(result.first, lessThanOrEqualTo(80));
       expect(result[3], 25);
       expect(result[4], 25);
@@ -22,7 +22,7 @@ void main() {
 
     test('fill the area without going over it', () {
       final result = radii([for (var i = 1; i <= 12; i++) i * 10000]);
-      final used = result.fold(0.0, (sum, r) => sum + pi * r * r);
+      final used = result.fold<double>(0, (sum, r) => sum + pi * r * r);
       expect(used, inInclusiveRange(55000, 60001));
     });
 

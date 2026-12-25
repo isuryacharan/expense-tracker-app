@@ -51,10 +51,10 @@ class TransactionRows extends StatefulWidget {
   State<TransactionRows> createState() => _TransactionRowsState();
 }
 
-/// A day's heading when [transaction] is null.
+/// A day's heading, with all of its [ofDay], when [transaction] is null.
 typedef _Item = ({
   DateTime day,
-  int spent,
+  Iterable<SavedTransaction> ofDay,
   SavedTransaction? transaction,
   bool isFirst,
   bool isLast,
@@ -74,22 +74,20 @@ class _TransactionRowsState extends State<TransactionRows> {
     while (start < transactions.length) {
       final day = DateUtils.dateOnly(transactions[start].occurredAt);
       var end = start;
-      var spent = 0;
-      var payments = 0;
       while (end < transactions.length && DateUtils.isSameDay(transactions[end].occurredAt, day)) {
-        final t = transactions[end++];
-        if (t.currency == 'INR' && t.needsCategory) {
-          spent += t.amountMinor;
-          payments++;
-        }
+        end++;
       }
-      // One payment would only repeat its own amount.
-      if (payments < 2) spent = 0;
-      items.add((day: day, spent: spent, transaction: null, isFirst: false, isLast: false));
+      items.add((
+        day: day,
+        ofDay: transactions.getRange(start, end),
+        transaction: null,
+        isFirst: false,
+        isLast: false,
+      ));
       for (var i = start; i < end; i++) {
         items.add((
           day: day,
-          spent: 0,
+          ofDay: const [],
           transaction: transactions[i],
           isFirst: i == start,
           isLast: i == end - 1,
@@ -98,6 +96,18 @@ class _TransactionRowsState extends State<TransactionRows> {
       start = end;
     }
     return _items = items;
+  }
+
+  /// Counts the same payments as Overview. Zero when there is only one, because its row says it.
+  int _spent(Iterable<SavedTransaction> transactions) {
+    final payments = [
+      for (final t in transactions)
+        if (t.currency == 'INR' &&
+            t.needsCategory &&
+            widget.controller.categoryOf(t) != Category.investments)
+          t.amountMinor,
+    ];
+    return payments.length < 2 ? 0 : payments.reduce((a, b) => a + b);
   }
 
   void _open(BuildContext context, SavedTransaction transaction) => Navigator.push<void>(
@@ -137,7 +147,7 @@ class _TransactionRowsState extends State<TransactionRows> {
         if (index < header.length) return header[index];
         final item = items[index - header.length];
         final transaction = item.transaction;
-        if (transaction == null) return _DayHeading(item.day, item.spent, now);
+        if (transaction == null) return _DayHeading(item.day, _spent(item.ofDay), now);
         final selectedIds = widget.selectedIds;
         final onToggle = widget.onToggle;
         return CustomPaint(

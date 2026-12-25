@@ -44,6 +44,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
 
   /// The part of the drawer that always shows: its handle and the chart.
   static const _peekHeight = 128.0;
+  static const _overhang = 40.0;
 
   final _drawer = DraggableScrollableController();
 
@@ -77,16 +78,19 @@ class _OverviewScreenState extends State<OverviewScreen> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final height = constraints.maxHeight;
-        final peek = min(0.6, (_peekHeight + tabsHeight + tabsMargin * 2 + safe.bottom) / height);
-        final open = max(peek + 0.1, 1 - (safe.top + 14) / height);
+        final sheet = constraints.maxHeight + _overhang;
+        final peek = min(
+          0.6,
+          (_peekHeight + tabsHeight + tabsMargin * 2 + safe.bottom + _overhang) / sheet,
+        );
+        final open = max(peek + 0.1, 1 - (safe.top + 14) / sheet);
         return Stack(
           children: [
             Positioned(
               top: safe.top + _headerHeight,
               left: 0,
               right: 0,
-              bottom: height * peek + 6,
+              bottom: sheet * peek - _overhang + 6,
               child: summary.byCategory.isEmpty
                   ? Center(
                       child: Text(
@@ -124,7 +128,12 @@ class _OverviewScreenState extends State<OverviewScreen> {
                 ),
               ),
             ),
-            Positioned.fill(
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              // Its lower corners stay below the screen.
+              bottom: -_overhang,
               child: NotificationListener<DraggableScrollableNotification>(
                 onNotification: (notification) {
                   _opened.value = ((notification.extent - peek) / (open - peek)).clamp(0, 1);
@@ -141,7 +150,12 @@ class _OverviewScreenState extends State<OverviewScreen> {
                     builder: (_, opened, child) => Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       // Only blurs once there are bubbles behind it.
-                      child: Glass(radius: 34, blur: opened > 0.01, child: child!),
+                      child: Glass(
+                        radius: 34,
+                        blur: true,
+                        isBlurring: opened > 0.01,
+                        child: child!,
+                      ),
                     ),
                     child: ListView(
                       controller: scroll,
@@ -149,7 +163,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
                         16,
                         0,
                         16,
-                        tabsHeight + tabsMargin * 2 + safe.bottom + 12,
+                        tabsHeight + tabsMargin * 2 + safe.bottom + 12 + _overhang,
                       ),
                       children: _details(month, currentMonth, months, summary, open),
                     ),
@@ -220,65 +234,77 @@ class _OverviewScreenState extends State<OverviewScreen> {
           textAlign: TextAlign.center,
           style: AppText.small.copyWith(color: AppColors.of(context).soft),
         ),
-      if (summary.byCategory.isNotEmpty) ...[
-        const SectionHeading('By category'),
-        for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
-          _AmountRow(
-            leading: IconOrb(category.icon, color: category.color),
-            title: category.name,
-            amount: formatTotal(minor),
-            onTap: () => _openCategory(month, category),
-          ),
-      ],
-      if (summary.topMerchants(5) case final merchants when merchants.isNotEmpty) ...[
-        const SectionHeading('Top places'),
-        for (final merchant in merchants)
-          _AmountRow(
-            title: merchant.name,
-            subtitle: merchant.payments == 1 ? '1 payment' : '${merchant.payments} payments',
-            amount: formatTotal(merchant.minor),
-          ),
-      ],
-      if (summary.invested != 0 ||
-          summary.received != 0 ||
-          summary.withdrawn != 0 ||
-          summary.foreign.isNotEmpty) ...[
-        const SectionHeading('Not in the total'),
-        if (summary.invested != 0)
-          _AmountRow(
-            leading: IconOrb(Category.investments.icon, color: Category.investments.color),
-            title: Category.investments.label,
-            amount: formatTotal(summary.invested),
-            onTap: () => _openCategory(month, Category.investments),
-          ),
-        if (summary.received != 0)
-          _AmountRow(
-            leading: const IconOrb(AppIcons.arrowDownLeftBold),
-            title: 'Money received',
-            amount: formatTotal(summary.received),
-          ),
-        if (summary.withdrawn != 0)
-          _AmountRow(
-            leading: const IconOrb(AppIcons.money),
-            title: 'ATM withdrawals',
-            amount: formatTotal(summary.withdrawn),
-          ),
-        for (final MapEntry(key: currency, value: minor) in summary.foreign.entries)
-          _AmountRow(
-            leading: const IconOrb(AppIcons.airplaneTilt),
-            title: 'Spent in $currency',
-            amount: formatTotal(minor, currency),
-          ),
-      ],
-      if (_describeSuggestions() case final text?) ...[
-        const SectionHeading('Category suggestions'),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(text, style: AppText.body.copyWith(color: AppColors.of(context).soft)),
+      // Out of sight behind the tabs until the drawer opens.
+      ValueListenableBuilder(
+        valueListenable: _opened,
+        builder: (_, opened, child) => Opacity(opacity: (opened * 5).clamp(0, 1), child: child),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _lists(month, summary),
         ),
-      ],
+      ),
     ];
   }
+
+  List<Widget> _lists(DateTime month, MonthSummary summary) => [
+    if (summary.byCategory.isNotEmpty) ...[
+      const SectionHeading('By category'),
+      for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
+        _AmountRow(
+          leading: IconOrb(category.icon, color: category.color),
+          title: category.name,
+          amount: formatTotal(minor),
+          onTap: () => _openCategory(month, category),
+        ),
+    ],
+    if (summary.topMerchants(5) case final merchants when merchants.isNotEmpty) ...[
+      const SectionHeading('Top places'),
+      for (final merchant in merchants)
+        _AmountRow(
+          title: merchant.name,
+          subtitle: merchant.payments == 1 ? '1 payment' : '${merchant.payments} payments',
+          amount: formatTotal(merchant.minor),
+        ),
+    ],
+    if (summary.invested != 0 ||
+        summary.received != 0 ||
+        summary.withdrawn != 0 ||
+        summary.foreign.isNotEmpty) ...[
+      const SectionHeading('Not in the total'),
+      if (summary.invested != 0)
+        _AmountRow(
+          leading: IconOrb(Category.investments.icon, color: Category.investments.color),
+          title: Category.investments.label,
+          amount: formatTotal(summary.invested),
+          onTap: () => _openCategory(month, Category.investments),
+        ),
+      if (summary.received != 0)
+        _AmountRow(
+          leading: const IconOrb(AppIcons.arrowDownLeftBold),
+          title: 'Money received',
+          amount: formatTotal(summary.received),
+        ),
+      if (summary.withdrawn != 0)
+        _AmountRow(
+          leading: const IconOrb(AppIcons.money),
+          title: 'ATM withdrawals',
+          amount: formatTotal(summary.withdrawn),
+        ),
+      for (final MapEntry(key: currency, value: minor) in summary.foreign.entries)
+        _AmountRow(
+          leading: const IconOrb(AppIcons.airplaneTilt),
+          title: 'Spent in $currency',
+          amount: formatTotal(minor, currency),
+        ),
+    ],
+    if (_describeSuggestions() case final text?) ...[
+      const SectionHeading('Category suggestions'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Text(text, style: AppText.body.copyWith(color: AppColors.of(context).soft)),
+      ),
+    ],
+  ];
 
   /// Null while the model is loading.
   String? _describeSuggestions() {

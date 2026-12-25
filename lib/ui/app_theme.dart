@@ -10,34 +10,28 @@ abstract final class AppText {
     fontSize: 34,
     height: 1.1,
     fontWeight: FontWeight.w700,
-    letterSpacing: -1.3,
+    letterSpacing: -0.7,
   );
   static const heading = TextStyle(
     fontSize: 20,
     height: 1.2,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.5,
+    letterSpacing: -0.25,
   );
-  static const row = TextStyle(
-    fontSize: 16,
-    height: 1.3,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.2,
-  );
+  static const row = TextStyle(fontSize: 16, height: 1.3, fontWeight: FontWeight.w600);
   static const small = TextStyle(fontSize: 13.5, height: 1.35, fontWeight: FontWeight.w500);
   static const body = TextStyle(fontSize: 15.5, height: 1.4, fontWeight: FontWeight.w500);
   static const amount = TextStyle(
     fontSize: 16,
     height: 1.3,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.3,
     fontFeatures: _figures,
   );
   static const bigAmount = TextStyle(
     fontSize: 56,
     height: 1.15,
     fontWeight: FontWeight.w700,
-    letterSpacing: -2.8,
+    letterSpacing: -2,
     fontFeatures: _figures,
   );
 }

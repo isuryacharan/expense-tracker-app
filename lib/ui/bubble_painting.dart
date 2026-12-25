@@ -130,7 +130,8 @@ List<double> bubbleRadii(
     for (final share in shares) (scale * sqrt(share)).clamp(smallest, largest),
   ];
   var low = 0.0;
-  var high = largest / sqrt(shares.reduce(max).clamp(1, double.infinity)) * 40;
+  // Only the largest reaches the limit, so that sizes stay comparable.
+  var high = largest / sqrt(max(shares.reduce(max), 1));
   for (var i = 0; i < 40; i++) {
     final middle = (low + high) / 2;
     final used = radii(middle).fold(0.0, (sum, r) => sum + pi * r * r);

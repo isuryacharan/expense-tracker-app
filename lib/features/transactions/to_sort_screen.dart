@@ -145,7 +145,7 @@ class _ToSortScreenState extends State<ToSortScreen> with TickerProviderStateMix
               return SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
                   16,
-                  safe.top + pageTopUnderBar + constraints.maxHeight * 0.03,
+                  safe.top + pageTopUnderBar + constraints.maxHeight * 0.07,
                   16,
                   safe.bottom + 24,
                 ),

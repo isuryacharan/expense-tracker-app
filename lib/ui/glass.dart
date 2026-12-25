@@ -15,6 +15,7 @@ class Glass extends StatelessWidget {
     this.radius = 26,
     this.padding = EdgeInsets.zero,
     this.blur = false,
+    this.isBlurring = true,
     this.color,
   });
 
@@ -24,6 +25,9 @@ class Glass extends StatelessWidget {
 
   /// Blurs what moves behind it. Costly, so only for small things that float above a page.
   final bool blur;
+
+  /// Pauses the blur, without rebuilding the child.
+  final bool isBlurring;
 
   /// Replaces the see-through fill.
   final Color? color;
@@ -37,7 +41,11 @@ class Glass extends StatelessWidget {
     if (!blur) return panel;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18), child: panel),
+      child: BackdropFilter(
+        enabled: isBlurring,
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: panel,
+      ),
     );
   }
 }
@@ -103,9 +111,9 @@ class GlassPainter extends CustomPainter {
         stops: const [0, 0.4, 0.7, 1],
       ).createShader(rect);
     }
-    canvas
-      ..drawRRect(shape, fill)
-      ..drawRRect(shape.deflate(0.5), outline);
+    canvas.drawRRect(shape, fill);
+    // A hairline on a solid colour only looks rough.
+    if ((color?.a ?? 0) < 1) canvas.drawRRect(shape.deflate(0.5), outline);
     if (isPart) canvas.restore();
   }
 
