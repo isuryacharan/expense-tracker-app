@@ -62,7 +62,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
           onNext: month.isBefore(currentMonth) ? () => _choose(_addMonths(month, 1)) : null,
         ),
         _Total(summary: summary, comparison: _compare(transactions, months, month, now)),
-        const _Heading('Last 6 months'),
+        _Heading(isRecent ? 'Last 6 months' : '6 months to ${shortMonth(month)} ${month.year}'),
         MonthChart(
           selected: month,
           totals: {

@@ -408,6 +408,19 @@ void main() {
       expect(find.text('DEMO PERSON'), findsNothing);
     });
 
+    testWidgets('the chart follows an older month', (tester) async {
+      final old = DateTime(now.year, now.month - 6);
+      reader.inbox = [sms(1, old, 'Rs 100 debited from A/c XX1234 to DEMO STORE')];
+      await openApp(tester);
+      await openTab(tester, 'Overview');
+      expect(find.text('Last 6 months'), findsOneWidget);
+      for (var i = 0; i < 6; i++) {
+        await tester.tap(find.byTooltip('Previous month'));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('6 months to ${monthName(old)}'), findsOneWidget);
+    });
+
     testWidgets('changes month with the arrows and the chart', (tester) async {
       reader.inbox = [
         sms(1, now, 'Rs 300 debited from A/c XX1234 to NETFLIX'),
