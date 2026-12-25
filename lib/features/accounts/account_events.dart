@@ -32,6 +32,7 @@ List<AccountEvent> accountEvents(
             transactionId: t.id,
             duplicateOf: t.duplicateOf,
             receivedAt: t.receivedAt,
+            inboxOrder: _inboxOrder(t.smsId),
             changeMinor: switch (t) {
               // Undoing a failed payment moves nothing either.
               _ when t.kind == TransactionKind.failed || failedIds.contains(t.relatedTo) => 0,
@@ -49,6 +50,7 @@ List<AccountEvent> accountEvents(
     for (final report in reports)
       AccountEvent(
         receivedAt: report.receivedAt,
+        inboxOrder: _inboxOrder(report.smsId),
         details: AccountDetails(
           bank: report.bank,
           number: report.account,
@@ -59,3 +61,6 @@ List<AccountEvent> accountEvents(
       ),
   ];
 }
+
+/// Android numbers messages as they are saved.
+int _inboxOrder(String? smsId) => int.tryParse(smsId ?? '') ?? 0;

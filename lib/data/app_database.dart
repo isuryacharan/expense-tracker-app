@@ -170,6 +170,14 @@ class AppDatabase extends _$AppDatabase {
       into(accountSettings)
           .insertOnConflictUpdate(settings.copyWith(accountKey: Value(accountKey)));
 
+  /// Makes the accounts with these [keys] part of the account [into].
+  Future<void> mergeAccounts(Iterable<String> keys, {required String into}) =>
+      transaction(() async {
+        for (final key in keys) {
+          await saveAccountSettings(key, AccountSettingsCompanion(mergedInto: Value(into)));
+        }
+      });
+
   Future<SavedTransaction?> transactionById(int id) =>
       (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
 

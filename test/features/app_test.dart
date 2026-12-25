@@ -137,6 +137,45 @@ void main() {
       expect(find.text('Includes My card'), findsNothing);
     });
 
+    testWidgets('can be selected and merged together', (tester) async {
+      reader.inbox = [...reader.inbox, fakeSms(3, 'Rs 70 spent on Card XX7777 at DEMO CAFE')];
+      await openApp(tester);
+      await openTab(tester, 'Accounts');
+      final merge = find.widgetWithText(TextButton, 'Merge');
+      bool canMerge() => tester.widget<TextButton>(merge).enabled;
+
+      await tester.tap(find.text('Select'));
+      await tester.pumpAndSettle();
+      expect(find.text('Select accounts'), findsOneWidget);
+      await tester.tap(find.text('DEMOBK •• 9876'));
+      await tester.pumpAndSettle();
+      expect(canMerge(), isFalse);
+
+      // Back only ends the selection.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Select'), findsOneWidget);
+
+      await tester.longPress(find.text('DEMOBK •• 9876'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DEMOBK •• 7777'));
+      await tester.tap(find.text('DEMOBK •• 1234'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 selected'), findsOneWidget);
+      await tester.tap(merge);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: find.byType(SimpleDialog), matching: find.text('DEMOBK •• 1234')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Accounts'), findsOneWidget);
+      expect(find.text('DEMOBK •• 9876'), findsNothing);
+      await tester.tap(find.text('DEMOBK •• 1234'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes DEMOBK •• 9876'), findsOneWidget);
+      expect(find.text('Includes DEMOBK •• 7777'), findsOneWidget);
+    });
+
     testWidgets('filter both other tabs', (tester) async {
       await openApp(tester);
       expect(find.widgetWithText(ChoiceChip, 'Cash'), findsNothing);

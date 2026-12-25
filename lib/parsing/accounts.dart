@@ -8,6 +8,7 @@ class AccountEvent {
     this.duplicateOf,
     required this.details,
     required this.receivedAt,
+    this.inboxOrder = 0,
     this.changeMinor = 0,
   });
 
@@ -16,6 +17,13 @@ class AccountEvent {
   final int? duplicateOf;
   final AccountDetails details;
   final DateTime receivedAt;
+
+  /// Higher for later messages. Times are saved to the second, and banks can send two in one.
+  final int inboxOrder;
+
+  bool isAfter(AccountEvent other) => receivedAt == other.receivedAt
+      ? inboxOrder > other.inboxOrder
+      : receivedAt.isAfter(other.receivedAt);
 
   /// Paise that went into the account, negative when they left. Null when the amount is unknown,
   /// such as a payment in another currency.
@@ -105,8 +113,7 @@ String _labelOf(String key) {
   return number.isEmpty ? bank : '$bank •• $number';
 }
 
-/// Works out the owner's accounts from every message, including duplicates. The order of [events]
-/// only matters when two messages arrived in the same second: the later one comes first.
+/// Works out the owner's accounts from every message, including duplicates.
 AccountOverview findAccounts(List<AccountEvent> events, Map<String, AccountChoices> choices) {
   // One entry for each different bank and number.
   final seen = <String, AccountDetails>{};
@@ -218,13 +225,9 @@ AccountOverview findAccounts(List<AccountEvent> events, Map<String, AccountChoic
 /// The newest reported balance, with the payments that came after it.
 AccountBalance? _findBalance(List<AccountEvent> events) {
   AccountEvent? report;
-  var reportIndex = -1;
-  for (final (index, event) in events.indexed) {
+  for (final event in events) {
     if (event.details.balanceMinor == null) continue;
-    if (report == null || event.receivedAt.isAfter(report.receivedAt)) {
-      report = event;
-      reportIndex = index;
-    }
+    if (report == null || event.isAfter(report)) report = event;
   }
   if (report == null) return null;
 
@@ -232,13 +235,10 @@ AccountBalance? _findBalance(List<AccountEvent> events) {
   var laterPayments = 0;
   // A second message about the reported payment must not count it again.
   final reported = report.duplicateOf ?? report.transactionId;
-  for (final (index, event) in events.indexed) {
+  for (final event in events) {
     if (event.transactionId == null || event.duplicateOf != null) continue;
     if (reported != null && event.transactionId == reported) continue;
-    final isLater =
-        event.receivedAt.isAfter(report.receivedAt) ||
-        (event.receivedAt == report.receivedAt && index < reportIndex);
-    if (!isLater || event.changeMinor == 0) continue;
+    if (!event.isAfter(report) || event.changeMinor == 0) continue;
     minor += event.changeMinor ?? 0;
     laterPayments++;
   }

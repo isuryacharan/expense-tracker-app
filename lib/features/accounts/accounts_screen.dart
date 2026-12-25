@@ -10,8 +10,8 @@ import '../transactions/transaction_list_controller.dart';
 import '../transactions/transactions_body.dart';
 import 'account_detail_screen.dart';
 
-/// Every account that the messages mention, with its balance.
-class AccountsScreen extends StatelessWidget {
+/// Every account that the messages mention, with its balance. Several can be selected and merged.
+class AccountsScreen extends StatefulWidget {
   const AccountsScreen({
     super.key,
     required this.reader,
@@ -24,10 +24,100 @@ class AccountsScreen extends StatelessWidget {
   final TransactionListController controller;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Accounts')),
-    body: TransactionsBody(controller: controller, builder: (context, _) => _buildList(context)),
+  State<AccountsScreen> createState() => _AccountsScreenState();
+}
+
+class _AccountsScreenState extends State<AccountsScreen> {
+  /// Keys of the selected accounts. Null when not selecting.
+  Set<String>? _selectedKeys;
+
+  TransactionListController get controller => widget.controller;
+
+  /// Leaves out accounts that disappeared since they were selected.
+  List<Account> get _selected => [
+    for (final account in controller.accounts)
+      if (_selectedKeys?.contains(account.key) ?? false) account,
+  ];
+
+  void _toggle(Account account) => setState(() {
+    final keys = _selectedKeys ??= {};
+    if (!keys.remove(account.key)) keys.add(account.key);
+  });
+
+  void _stopSelecting() => setState(() => _selectedKeys = null);
+
+  Future<void> _merge() async {
+    final selected = _selected;
+    final kept = await showDialog<Account>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Merge ${selected.length} accounts'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Which one do you want to keep? The others become part of it. You can separate them '
+              'again from its page.',
+            ),
+          ),
+          for (final account in selected)
+            ListTile(
+              leading: Icon(account.type.icon),
+              title: Text(account.label),
+              subtitle: account.type == null ? null : Text(account.type!.label),
+              onTap: () => Navigator.pop(context, account),
+            ),
+        ],
+      ),
+    );
+    if (kept == null) return;
+    await widget.database.mergeAccounts([
+      for (final account in selected)
+        if (account.key != kept.key) account.key,
+    ], into: kept.key);
+    if (mounted) _stopSelecting();
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    // Back ends the selection instead of closing the app.
+    canPop: _selectedKeys == null,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _stopSelecting();
+    },
+    child: Scaffold(
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(kToolbarHeight),
+        child: ListenableBuilder(listenable: controller, builder: (context, _) => _buildAppBar()),
+      ),
+      body: TransactionsBody(controller: controller, builder: (context, _) => _buildList(context)),
+    ),
   );
+
+  Widget _buildAppBar() {
+    if (_selectedKeys == null) {
+      return AppBar(
+        title: const Text('Accounts'),
+        actions: [
+          if (controller.accounts.length > 1)
+            TextButton(
+              onPressed: () => setState(() => _selectedKeys = {}),
+              child: const Text('Select'),
+            ),
+        ],
+      );
+    }
+    final count = _selected.length;
+    return AppBar(
+      leading: IconButton(
+        onPressed: _stopSelecting,
+        tooltip: 'Stop selecting',
+        icon: const Icon(Icons.close),
+      ),
+      title: Text(count == 0 ? 'Select accounts' : '$count selected'),
+      actions: [TextButton(onPressed: count < 2 ? null : _merge, child: const Text('Merge'))],
+    );
+  }
 
   Widget _buildList(BuildContext context) {
     final shown = controller.accounts.where((account) => !account.isHidden);
@@ -64,13 +154,31 @@ class AccountsScreen extends StatelessWidget {
     );
   }
 
+  void _open(Account account) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => AccountDetailScreen(
+        accountKey: account.key,
+        reader: widget.reader,
+        database: widget.database,
+        controller: controller,
+      ),
+    ),
+  );
+
   Widget _row(BuildContext context, Account account) {
     final theme = Theme.of(context);
     final balance = account.balance;
     final owed = account.owedMinor;
     final isCard = account.type == AccountType.creditCard;
+    final isSelecting = _selectedKeys != null;
+    final isSelected = _selectedKeys?.contains(account.key) ?? false;
     return ListTile(
-      leading: Icon(account.type.icon),
+      selected: isSelected,
+      leading: isSelecting
+          ? Checkbox(value: isSelected, onChanged: (_) => _toggle(account))
+          : Icon(account.type.icon),
+      onLongPress: () => _toggle(account),
       title: Text(account.label, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -91,17 +199,7 @@ class AccountsScreen extends StatelessWidget {
                 if (isCard) const Text('available'),
               ],
             ),
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) => AccountDetailScreen(
-            accountKey: account.key,
-            reader: reader,
-            database: database,
-            controller: controller,
-          ),
-        ),
-      ),
+      onTap: () => isSelecting ? _toggle(account) : _open(account),
     );
   }
 }

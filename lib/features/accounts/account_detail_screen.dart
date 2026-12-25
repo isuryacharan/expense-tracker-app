@@ -185,7 +185,7 @@ class AccountDetailScreen extends StatelessWidget {
     if (target == null) return;
     // This account stops existing on its own, so its page closes first.
     if (context.mounted) Navigator.pop(context);
-    await _save(AccountSettingsCompanion(mergedInto: Value(target.key)));
+    await database.mergeAccounts([accountKey], into: target.key);
   }
 }
 
