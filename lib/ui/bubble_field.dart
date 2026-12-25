@@ -455,6 +455,11 @@ class _LabelDelegate extends FlowDelegate {
       final body = bodies[i];
       final scale = body.radius / body.labelRadius;
       if (scale < 0.05) continue;
+      // Labels are above all bubbles, so leave out those that a later bubble covers.
+      final isCovered = bodies
+          .skip(i + 1)
+          .any((other) => (other.position - body.position).distance < other.radius);
+      if (isCovered) continue;
       final size = context.getChildSize(i)!;
       context.paintChild(
         i,
