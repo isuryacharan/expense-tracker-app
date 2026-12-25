@@ -20,7 +20,7 @@ SINGLE = [(54, 54, 29, BLUE)]
 LIGHT = ((255, 214, 196), (190, 208, 255))
 DARK = ((58, 30, 52), (14, 30, 66))
 OPTIONS = {'A': (CLUSTER, LIGHT), 'B': (CLUSTER, DARK), 'C': (SINGLE, DARK)}
-CHOSEN = 'A'
+CHOSEN = 'B'
 
 
 def smooth(a, b, x):
