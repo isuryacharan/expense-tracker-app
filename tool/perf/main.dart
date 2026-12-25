@@ -9,6 +9,7 @@ import 'package:expense_tracker/data/encrypted_database.dart';
 import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:expense_tracker/sms/sms_reader.dart';
+import 'package:expense_tracker/ui/bubble_painting.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
@@ -20,6 +21,7 @@ void main() {
     if (now - last > 16) print('PERF at $now blocked ${now - last}');
     last = now;
   });
+  unawaited(loadBubbleShader());
   runApp(
     ExpenseTrackerApp(
       reader: _MadeUpReader(),

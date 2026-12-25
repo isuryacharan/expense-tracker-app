@@ -1,6 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_sheet.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/glass.dart';
 import 'transaction_format.dart';
 import 'transaction_list_controller.dart';
 
@@ -28,29 +33,23 @@ mixin MergeSelection<T extends StatefulWidget> on State<T> {
 
   Future<void> _merge() async {
     final selected = _selected;
-    final kept = await showDialog<SavedTransaction>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('Merge ${selected.length} transactions'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              'For messages about the same payment. Which one do you want to keep? The others are '
-              'hidden and not counted. You can separate them again from its details.',
+    final kept = await showAppSheet<SavedTransaction>(
+      context,
+      title: 'Merge ${selected.length} transactions',
+      text:
+          'For messages about the same payment. Which one do you want to keep? The others are '
+          'hidden and not counted. You can separate them again from its details.',
+      children: (context) => [
+        for (final t in selected)
+          // The details screen, which can separate them again, is only for messages.
+          if (!t.isCashEntry)
+            AppRow(
+              title: t.title,
+              subtitle: '${t.kindLabel} · ${t.sender}\n${formatDateTime(t.receivedAt)}',
+              trailing: Text(t.signedAmount, style: AppText.amount),
+              onTap: () => Navigator.pop(context, t),
             ),
-          ),
-          for (final t in selected)
-            // The details screen, which can separate them again, is only for messages.
-            if (!t.isCashEntry)
-              ListTile(
-                title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text('${t.kindLabel} · ${t.sender}\n${formatDateTime(t.receivedAt)}'),
-                trailing: Text(t.signedAmount),
-                onTap: () => Navigator.pop(context, t),
-              ),
-        ],
-      ),
+      ],
     );
     if (kept == null) return;
     await database.mergeTransactions([
@@ -69,24 +68,20 @@ mixin MergeSelection<T extends StatefulWidget> on State<T> {
     child: child,
   );
 
-  Widget buildSelectButton() => IconButton(
-    onPressed: () => setState(() => selectedIds = {}),
+  Widget buildSelectButton() => RoundButton(
+    icon: AppIcons.listChecksBold,
     tooltip: 'Select to merge',
-    icon: const Icon(Icons.checklist),
+    onPressed: () => setState(() => selectedIds = {}),
   );
 
-  /// Replaces the screen's own app bar while selecting.
-  AppBar buildSelectionAppBar() {
+  /// Replaces the screen's own bar while selecting.
+  Widget buildSelectionBar() {
     final selected = _selected;
     final canMerge = selected.length > 1 && selected.any((t) => !t.isCashEntry);
-    return AppBar(
-      leading: IconButton(
-        onPressed: stopSelecting,
-        tooltip: 'Stop selecting',
-        icon: const Icon(Icons.close),
-      ),
-      title: Text(selected.isEmpty ? 'Select duplicates' : '${selected.length} selected'),
-      actions: [TextButton(onPressed: canMerge ? _merge : null, child: const Text('Merge'))],
+    return SelectionBar(
+      title: selected.isEmpty ? 'Select duplicates' : '${selected.length} selected',
+      onStop: stopSelecting,
+      onMerge: canMerge ? _merge : null,
     );
   }
 }

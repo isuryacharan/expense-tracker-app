@@ -1,10 +1,19 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
 import '../../parsing/categorise.dart';
 import '../../sms/sms_reader.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_sheet.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/bubble_field.dart';
+import '../../ui/glass.dart';
+import '../../ui/rolling_amount.dart';
 import '../accounts/account_filter_bar.dart';
-import '../transactions/category_picker.dart';
 import '../transactions/transaction_format.dart';
 import '../transactions/transaction_list_controller.dart';
 import '../transactions/transactions_body.dart';
@@ -12,7 +21,7 @@ import 'category_transactions_screen.dart';
 import 'month_chart.dart';
 import 'spending_summary.dart';
 
-/// Spending for one month.
+/// Spending for one month: a bubble for each category, and a drawer with the details.
 class OverviewScreen extends StatefulWidget {
   const OverviewScreen({
     super.key,
@@ -31,17 +40,30 @@ class OverviewScreen extends StatefulWidget {
 
 class _OverviewScreenState extends State<OverviewScreen> {
   static const _chartMonths = 6;
+  static const _headerHeight = 178.0;
+
+  /// The part of the drawer that always shows: its handle and the chart.
+  static const _peekHeight = 128.0;
+
+  final _drawer = DraggableScrollableController();
+
+  /// 0 while the drawer only peeks out, 1 when it is open.
+  final _opened = ValueNotifier<double>(0);
 
   /// Null follows the current month, even when the app stays open into a new one.
   DateTime? _chosenMonth;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Overview')),
-    body: TransactionsBody(
-      controller: widget.controller,
-      builder: (context, _) => _buildContent(context, widget.controller.filteredTransactions),
-    ),
+  void dispose() {
+    _drawer.dispose();
+    _opened.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TransactionsBody(
+    controller: widget.controller,
+    builder: (context, _) => _buildContent(context, widget.controller.filteredTransactions),
   );
 
   Widget _buildContent(BuildContext context, List<SavedTransaction> transactions) {
@@ -51,76 +73,211 @@ class _OverviewScreenState extends State<OverviewScreen> {
     final month = _chosenMonth ?? currentMonth;
     final summary = months[month] ?? MonthSummary();
     final oldest = months.keys.fold(currentMonth, (a, b) => b.isBefore(a) ? b : a);
+    final safe = MediaQuery.paddingOf(context);
 
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final peek = min(0.6, (_peekHeight + tabsHeight + tabsMargin * 2 + safe.bottom) / height);
+        final open = max(peek + 0.1, 1 - (safe.top + 14) / height);
+        return Stack(
+          children: [
+            Positioned(
+              top: safe.top + _headerHeight,
+              left: 0,
+              right: 0,
+              bottom: height * peek + 6,
+              child: summary.byCategory.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Nothing spent this month.',
+                        style: AppText.body.copyWith(color: AppColors.of(context).soft),
+                      ),
+                    )
+                  : BubbleField(
+                      bubbles: _bubbles(summary),
+                      onOpen: (bubble, center, radius) => _openCategory(
+                        month,
+                        bubble.id as Category?,
+                        from: (center: center, radius: radius),
+                      ),
+                    ),
+            ),
+            Positioned(
+              top: safe.top + pageTop,
+              left: 16,
+              right: 16,
+              child: ValueListenableBuilder(
+                valueListenable: _opened,
+                builder: (_, opened, child) => IgnorePointer(
+                  ignoring: opened > 0.6,
+                  child: Opacity(opacity: (1 - opened * 1.5).clamp(0, 1), child: child),
+                ),
+                child: _Header(
+                  month: month,
+                  now: now,
+                  summary: summary,
+                  controller: widget.controller,
+                  comparison: _compare(transactions, months, month, now),
+                  onPrevious: month.isAfter(oldest) ? () => _choose(_addMonths(month, -1)) : null,
+                  onNext: month.isBefore(currentMonth) ? () => _choose(_addMonths(month, 1)) : null,
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: NotificationListener<DraggableScrollableNotification>(
+                onNotification: (notification) {
+                  _opened.value = ((notification.extent - peek) / (open - peek)).clamp(0, 1);
+                  return false;
+                },
+                child: DraggableScrollableSheet(
+                  controller: _drawer,
+                  initialChildSize: peek,
+                  minChildSize: peek,
+                  maxChildSize: open,
+                  snap: true,
+                  builder: (context, scroll) => ValueListenableBuilder(
+                    valueListenable: _opened,
+                    builder: (_, opened, child) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      // Only blurs once there are bubbles behind it.
+                      child: Glass(radius: 34, blur: opened > 0.01, child: child!),
+                    ),
+                    child: ListView(
+                      controller: scroll,
+                      padding: EdgeInsets.fromLTRB(
+                        16,
+                        0,
+                        16,
+                        tabsHeight + tabsMargin * 2 + safe.bottom + 12,
+                      ),
+                      children: _details(month, currentMonth, months, summary, open),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<BubbleData> _bubbles(MonthSummary summary) => [
+    for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
+      BubbleData(
+        id: category,
+        name: category.name,
+        amount: formatRounded(minor),
+        label: '${category.name}, ${formatTotal(minor)}',
+        icon: category.icon,
+        color: category.color,
+        weight: minor,
+        isClear: category == null,
+      ),
+  ];
+
+  List<MapEntry<Category?, int>> _sorted(Map<Category?, int> totals) =>
+      totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+
+  List<Widget> _details(
+    DateTime month,
+    DateTime currentMonth,
+    Map<DateTime, MonthSummary> months,
+    MonthSummary summary,
+    double open,
+  ) {
     // The chart stays on the latest months until an older one is chosen.
     final isRecent = month.isAfter(_addMonths(currentMonth, -_chartMonths));
     final chartEnd = isRecent ? currentMonth : month;
-
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      children: [
-        AccountFilterBar(controller: widget.controller),
-        _MonthSwitcher(
-          month: month,
-          onPrevious: month.isAfter(oldest) ? () => _choose(_addMonths(month, -1)) : null,
-          onNext: month.isBefore(currentMonth) ? () => _choose(_addMonths(month, 1)) : null,
-        ),
-        _Total(
-          summary: summary,
-          account: widget.controller.accountFilterLabel,
-          comparison: _compare(transactions, months, month, now),
-        ),
-        _Heading(isRecent ? 'Last 6 months' : '6 months to ${shortMonth(month)} ${month.year}'),
-        MonthChart(
-          selected: month,
-          totals: {
-            for (var i = _chartMonths - 1; i >= 0; i--)
-              _addMonths(chartEnd, -i): months[_addMonths(chartEnd, -i)]?.spent ?? 0,
-          },
-          onSelected: _choose,
-        ),
-        if (summary.byCategory.isNotEmpty) ...[
-          const _Heading('By category'),
-          _CategoryBars(
-            totals: summary.byCategory,
-            onTap: (category) => _openCategory(month, category),
+    return [
+      Semantics(
+        button: true,
+        label: 'Details for this month',
+        excludeSemantics: true,
+        child: GestureDetector(
+          key: const Key('drawer handle'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _drawer.animateTo(
+            _opened.value > 0.5 ? 0 : open,
+            duration: const Duration(milliseconds: 520),
+            curve: appCurve,
           ),
-        ],
-        if (summary.topMerchants(5) case final merchants when merchants.isNotEmpty) ...[
-          const _Heading('Top merchants'),
-          for (final merchant in merchants)
-            _AmountRow(
-              title: merchant.name,
-              subtitle: merchant.payments == 1 ? '1 payment' : '${merchant.payments} payments',
-              amount: formatTotal(merchant.minor),
-            ),
-        ],
-        if (summary.invested != 0 ||
-            summary.received != 0 ||
-            summary.withdrawn != 0 ||
-            summary.foreign.isNotEmpty) ...[
-          const _Heading('Not in the total'),
-          if (summary.invested != 0)
-            _AmountRow(
-              title: Category.investments.label,
-              subtitle: 'Tap to see the payments',
-              amount: formatTotal(summary.invested),
-              onTap: () => _openCategory(month, Category.investments),
-            ),
-          if (summary.received != 0)
-            _AmountRow(title: 'Money received', amount: formatTotal(summary.received)),
-          if (summary.withdrawn != 0)
-            _AmountRow(title: 'ATM withdrawals', amount: formatTotal(summary.withdrawn)),
-          for (final MapEntry(key: currency, value: minor) in summary.foreign.entries)
-            _AmountRow(title: 'Spent in $currency', amount: formatTotal(minor, currency)),
-        ],
-        if (_describeSuggestions() case final text?) ...[
-          const _Heading('Category suggestions'),
-          Text(text),
-        ],
+          child: const Padding(padding: EdgeInsets.fromLTRB(0, 9, 0, 9), child: Grabber()),
+        ),
+      ),
+      MonthChart(
+        selected: month,
+        totals: {
+          for (var i = _chartMonths - 1; i >= 0; i--)
+            _addMonths(chartEnd, -i): months[_addMonths(chartEnd, -i)]?.spent ?? 0,
+        },
+        onSelected: _choose,
+      ),
+      if (!isRecent)
+        Text(
+          '6 months to ${shortMonth(month)} ${month.year}',
+          textAlign: TextAlign.center,
+          style: AppText.small.copyWith(color: AppColors.of(context).soft),
+        ),
+      if (summary.byCategory.isNotEmpty) ...[
+        const SectionHeading('By category'),
+        for (final MapEntry(key: category, value: minor) in _sorted(summary.byCategory))
+          _AmountRow(
+            leading: IconOrb(category.icon, color: category.color),
+            title: category.name,
+            amount: formatTotal(minor),
+            onTap: () => _openCategory(month, category),
+          ),
       ],
-    );
+      if (summary.topMerchants(5) case final merchants when merchants.isNotEmpty) ...[
+        const SectionHeading('Top places'),
+        for (final merchant in merchants)
+          _AmountRow(
+            title: merchant.name,
+            subtitle: merchant.payments == 1 ? '1 payment' : '${merchant.payments} payments',
+            amount: formatTotal(merchant.minor),
+          ),
+      ],
+      if (summary.invested != 0 ||
+          summary.received != 0 ||
+          summary.withdrawn != 0 ||
+          summary.foreign.isNotEmpty) ...[
+        const SectionHeading('Not in the total'),
+        if (summary.invested != 0)
+          _AmountRow(
+            leading: IconOrb(Category.investments.icon, color: Category.investments.color),
+            title: Category.investments.label,
+            amount: formatTotal(summary.invested),
+            onTap: () => _openCategory(month, Category.investments),
+          ),
+        if (summary.received != 0)
+          _AmountRow(
+            leading: const IconOrb(AppIcons.arrowDownLeftBold),
+            title: 'Money received',
+            amount: formatTotal(summary.received),
+          ),
+        if (summary.withdrawn != 0)
+          _AmountRow(
+            leading: const IconOrb(AppIcons.money),
+            title: 'ATM withdrawals',
+            amount: formatTotal(summary.withdrawn),
+          ),
+        for (final MapEntry(key: currency, value: minor) in summary.foreign.entries)
+          _AmountRow(
+            leading: const IconOrb(AppIcons.airplaneTilt),
+            title: 'Spent in $currency',
+            amount: formatTotal(minor, currency),
+          ),
+      ],
+      if (_describeSuggestions() case final text?) ...[
+        const SectionHeading('Category suggestions'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(text, style: AppText.body.copyWith(color: AppColors.of(context).soft)),
+        ),
+      ],
+    ];
   }
 
   /// Null while the model is loading.
@@ -145,7 +302,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
       setState(() => _chosenMonth = month == monthOf(DateTime.now()) ? null : month);
 
   /// Compares a month that isn't over with the same days of the month before.
-  String? _compare(
+  ({String text, bool? isMore})? _compare(
     List<SavedTransaction> transactions,
     Map<DateTime, MonthSummary> months,
     DateTime month,
@@ -160,177 +317,177 @@ class _OverviewScreenState extends State<OverviewScreen> {
     final difference = (months[month]?.spent ?? 0) - before;
     final name = shortMonth(previous);
     final reference = isCurrent ? 'by this day in $name' : 'in $name';
-    if (difference == 0) return 'Same as $reference';
-    return '${formatTotal(difference.abs())} ${difference > 0 ? 'more' : 'less'} than $reference';
+    if (difference == 0) return (text: 'Same as $reference', isMore: null);
+    return (
+      text:
+          '${formatRounded(difference.abs())} ${difference > 0 ? 'more' : 'less'} than $reference',
+      isMore: difference > 0,
+    );
   }
 
-  void _openCategory(DateTime month, Category? category) => Navigator.push(
-    context,
-    MaterialPageRoute<void>(
-      builder: (_) => CategoryTransactionsScreen(
-        month: month,
-        category: category,
-        reader: widget.reader,
-        database: widget.database,
-        controller: widget.controller,
-      ),
-    ),
-  );
+  void _openCategory(DateTime month, Category? category, {({Offset center, double radius})? from}) {
+    final page = CategoryTransactionsScreen(
+      month: month,
+      category: category,
+      reader: widget.reader,
+      database: widget.database,
+      controller: widget.controller,
+    );
+    Navigator.push<void>(
+      context,
+      from == null ? AppRoute(page) : BubbleRoute(page, center: from.center, radius: from.radius),
+    );
+  }
 }
 
-class _MonthSwitcher extends StatelessWidget {
-  const _MonthSwitcher({required this.month, required this.onPrevious, required this.onNext});
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.month,
+    required this.now,
+    required this.summary,
+    required this.controller,
+    required this.comparison,
+    required this.onPrevious,
+    required this.onNext,
+  });
 
   final DateTime month;
+  final DateTime now;
+  final MonthSummary summary;
+  final TransactionListController controller;
+  final ({String text, bool? isMore})? comparison;
   final VoidCallback? onPrevious;
   final VoidCallback? onNext;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      IconButton(
-        onPressed: onPrevious,
-        tooltip: 'Previous month',
-        icon: const Icon(Icons.chevron_left),
-      ),
-      Expanded(
-        child: Text(
-          '${shortMonth(month)} ${month.year}',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-      ),
-      IconButton(onPressed: onNext, tooltip: 'Next month', icon: const Icon(Icons.chevron_right)),
-    ],
-  );
-}
-
-class _Total extends StatelessWidget {
-  const _Total({required this.summary, required this.account, required this.comparison});
-
-  final MonthSummary summary;
-
-  /// Null when the total is for all accounts.
-  final String? account;
-  final String? comparison;
-
-  @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final colors = AppColors.of(context);
+    final account = controller.accountFilterLabel;
     final review = summary.needsReview;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    final small = AppText.body.copyWith(fontSize: 15, height: 1.3, color: colors.soft);
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.15,
       child: Column(
-        spacing: 4,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            account == null ? 'Total spent' : 'Total spent · $account',
-            style: muted,
-            textAlign: TextAlign.center,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            spacing: 8,
+            children: [
+              Glass(
+                radius: 24,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    RoundButton(
+                      icon: AppIcons.caretLeftBold,
+                      tooltip: 'Previous month',
+                      isFlat: true,
+                      onPressed: onPrevious,
+                    ),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(minWidth: 84),
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 260),
+                        child: Text(
+                          monthTitle(month, now),
+                          key: ValueKey(month),
+                          textAlign: TextAlign.center,
+                          style: AppText.row,
+                        ),
+                      ),
+                    ),
+                    RoundButton(
+                      icon: AppIcons.caretRightBold,
+                      tooltip: 'Next month',
+                      isFlat: true,
+                      onPressed: onNext,
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(child: AccountFilterButton(controller: controller)),
+            ],
           ),
-          FittedBox(child: Text(formatTotal(summary.spent), style: theme.textTheme.displaySmall)),
-          if (comparison != null) Text(comparison!, style: muted, textAlign: TextAlign.center),
-          if (review > 0)
-            Text(
-              review == 1 ? 'Includes 1 that needs review' : 'Includes $review that need review',
-              style: TextStyle(color: theme.colorScheme.error),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: SizedBox(
+              height: 64,
+              child: RollingAmount(
+                formatRounded(summary.spent),
+                semanticsLabel:
+                    '${account == null ? 'Total spent' : 'Total spent from $account'}, '
+                    '${formatTotal(summary.spent)}',
+              ),
             ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              spacing: 6,
+              children: [
+                if (comparison case final comparison?) ...[
+                  if (comparison.isMore case final isMore?)
+                    Icon(
+                      isMore ? AppIcons.trendUpBold : AppIcons.trendDownBold,
+                      size: 17,
+                      color: colors.ink,
+                    ),
+                  Flexible(
+                    child: Text(
+                      comparison.text,
+                      style: small,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+                if (review > 0)
+                  Text(
+                    comparison == null ? '$review to review' : '· $review to review',
+                    style: small.copyWith(color: colors.danger),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 24, bottom: 8),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    ),
-  );
-}
-
-/// One hue for every bar, because length shows the amount and the label names the category.
-class _CategoryBars extends StatelessWidget {
-  const _CategoryBars({required this.totals, required this.onTap});
-
-  final Map<Category?, int> totals;
-  final void Function(Category?) onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final sorted = totals.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    final largest = sorted.first.value;
-    return Column(
-      children: [
-        for (final MapEntry(key: category, value: minor) in sorted)
-          InkWell(
-            onTap: () => onTap(category),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(
-                spacing: 12,
-                children: [
-                  Icon(category?.icon ?? Icons.label_outline, color: colors.onSurfaceVariant),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 6,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(child: Text(category?.label ?? 'Not sorted')),
-                            Text(formatTotal(minor)),
-                          ],
-                        ),
-                        // Refunds can make a category negative, which has no bar.
-                        FractionallySizedBox(
-                          widthFactor: largest <= 0 ? 0 : (minor / largest).clamp(0.0, 1.0),
-                          child: Container(
-                            height: 8,
-                            decoration: BoxDecoration(
-                              color: colors.primary,
-                              borderRadius: const BorderRadius.horizontal(
-                                right: Radius.circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
-                ],
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
 class _AmountRow extends StatelessWidget {
-  const _AmountRow({required this.title, required this.amount, this.subtitle, this.onTap});
+  const _AmountRow({
+    required this.title,
+    required this.amount,
+    this.leading,
+    this.subtitle,
+    this.onTap,
+  });
 
   final String title;
+  final Widget? leading;
   final String? subtitle;
   final String amount;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    onTap: onTap,
-    title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: subtitle == null ? null : Text(subtitle!),
-    trailing: Text(amount, style: Theme.of(context).textTheme.bodyLarge),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    child: AppRow(
+      leading: leading,
+      title: title,
+      subtitle: subtitle,
+      onTap: onTap,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 6,
+        children: [
+          Text(amount, style: AppText.amount),
+          if (onTap != null) const RowArrow(),
+        ],
+      ),
+    ),
   );
 }

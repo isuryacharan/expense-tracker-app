@@ -94,7 +94,12 @@ class GlassPainter extends CustomPainter {
       outline.shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [colors.highlight, colors.edge, colors.edge, colors.highlight.withValues(alpha: 0.2)],
+        colors: [
+          colors.highlight,
+          colors.edge,
+          colors.edge,
+          colors.highlight.withValues(alpha: 0.2),
+        ],
         stops: const [0, 0.4, 0.7, 1],
       ).createShader(rect);
     }
@@ -423,7 +428,11 @@ class Panel extends StatelessWidget {
 }
 
 class SectionHeading extends StatelessWidget {
-  const SectionHeading(this.text, {super.key, this.padding = const EdgeInsets.fromLTRB(4, 24, 4, 8)});
+  const SectionHeading(
+    this.text, {
+    super.key,
+    this.padding = const EdgeInsets.fromLTRB(4, 24, 4, 8),
+  });
 
   final String text;
   final EdgeInsets padding;

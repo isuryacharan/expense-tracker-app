@@ -63,8 +63,7 @@ class _Digit extends StatelessWidget {
   Widget build(BuildContext context) {
     final lower = value.floor().clamp(0, 9);
     final part = value - lower;
-    Widget digit(int number) =>
-        Text('$number', style: style, textScaler: TextScaler.noScaling);
+    Widget digit(int number) => Text('$number', style: style, textScaler: TextScaler.noScaling);
     if (part < 0.001) return digit(lower);
     return ClipRect(
       child: Stack(

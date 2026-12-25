@@ -71,7 +71,11 @@ class GroundView extends StatelessWidget {
         gradient: RadialGradient(
           center: center,
           radius: radius,
-          colors: [color, color.withValues(alpha: color.a * 0.55), color.withValues(alpha: 0)],
+          colors: [
+            color,
+            color.withValues(alpha: color.a * 0.55),
+            color.withValues(alpha: 0),
+          ],
           stops: const [0, 0.45, 1],
         ),
       ),
@@ -116,12 +120,7 @@ class PageBar extends StatelessWidget {
 
 /// Replaces a page's bar while the owner selects things to merge.
 class SelectionBar extends StatelessWidget {
-  const SelectionBar({
-    super.key,
-    required this.title,
-    required this.onStop,
-    required this.onMerge,
-  });
+  const SelectionBar({super.key, required this.title, required this.onStop, required this.onMerge});
 
   final String title;
   final VoidCallback onStop;

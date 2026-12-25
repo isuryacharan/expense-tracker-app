@@ -3,6 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../categories/category_suggester.dart';
 import '../data/app_database.dart';
 import '../sms/sms_reader.dart';
+import '../ui/app_colors.dart';
+import '../ui/app_icons.dart';
+import '../ui/app_page.dart';
+import '../ui/app_theme.dart';
+import '../ui/glass.dart';
 import 'accounts/accounts_screen.dart';
 import 'overview/overview_screen.dart';
 import 'transactions/transaction_list_controller.dart';
@@ -26,6 +31,8 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  static const _grounds = [Ground.overview, Ground.activity, Ground.accounts];
+
   late final TransactionListController _controller;
   late final AppLifecycleListener _lifecycle;
   int _tab = 0;
@@ -45,27 +52,170 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: IndexedStack(
-      index: _tab,
+  Widget build(BuildContext context) => AppPage(
+    ground: _grounds[_tab],
+    body: Stack(
       children: [
-        OverviewScreen(reader: widget.reader, database: widget.database, controller: _controller),
-        TransactionListScreen(
-          reader: widget.reader,
-          database: widget.database,
-          controller: _controller,
+        Positioned.fill(
+          child: IndexedStack(
+            index: _tab,
+            sizing: StackFit.expand,
+            children: [
+              for (final (index, screen) in [
+                OverviewScreen(
+                  reader: widget.reader,
+                  database: widget.database,
+                  controller: _controller,
+                ),
+                TransactionListScreen(
+                  reader: widget.reader,
+                  database: widget.database,
+                  controller: _controller,
+                ),
+                AccountsScreen(
+                  reader: widget.reader,
+                  database: widget.database,
+                  controller: _controller,
+                ),
+              ].indexed)
+                _TabEntrance(isShown: index == _tab, child: screen),
+            ],
+          ),
         ),
-        AccountsScreen(reader: widget.reader, database: widget.database, controller: _controller),
-      ],
-    ),
-    bottomNavigationBar: NavigationBar(
-      selectedIndex: _tab,
-      onDestinationSelected: (tab) => setState(() => _tab = tab),
-      destinations: const [
-        NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Overview'),
-        NavigationDestination(icon: Icon(Icons.list), label: 'Transactions'),
-        NavigationDestination(icon: Icon(Icons.account_balance), label: 'Accounts'),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: MediaQuery.paddingOf(context).bottom + tabsMargin,
+          child: Center(
+            child: HomeTabs(selected: _tab, onSelected: (tab) => setState(() => _tab = tab)),
+          ),
+        ),
       ],
     ),
   );
+}
+
+/// Lifts a tab into place each time it is opened.
+class _TabEntrance extends StatefulWidget {
+  const _TabEntrance({required this.isShown, required this.child});
+
+  final bool isShown;
+  final Widget child;
+
+  @override
+  State<_TabEntrance> createState() => _TabEntranceState();
+}
+
+class _TabEntranceState extends State<_TabEntrance> with SingleTickerProviderStateMixin {
+  late final _entrance = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 460),
+    value: 1,
+  );
+  late final _curved = CurvedAnimation(parent: _entrance, curve: appCurve);
+
+  @override
+  void didUpdateWidget(_TabEntrance oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isShown && !oldWidget.isShown) _entrance.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _curved.dispose();
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curved,
+    child: SlideTransition(
+      position: _curved.drive(Tween(begin: const Offset(0, 0.025), end: Offset.zero)),
+      child: widget.child,
+    ),
+  );
+}
+
+/// The floating tabs. The highlight slides to the selected one.
+class HomeTabs extends StatelessWidget {
+  const HomeTabs({super.key, required this.selected, required this.onSelected});
+
+  final int selected;
+  final void Function(int tab) onSelected;
+
+  static const _tabs = [
+    ('Overview', AppIcons.chartDonutOutline, AppIcons.chartDonut),
+    ('Activity', AppIcons.receiptOutline, AppIcons.receipt),
+    ('Accounts', AppIcons.walletOutline, AppIcons.wallet),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Glass(
+      blur: true,
+      radius: tabsHeight / 2,
+      padding: const EdgeInsets.all(5),
+      child: SizedBox(
+        width: 264,
+        height: tabsHeight - 10,
+        child: Stack(
+          children: [
+            AnimatedAlign(
+              alignment: Alignment(selected - 1, 0),
+              duration: const Duration(milliseconds: 460),
+              curve: appCurve,
+              child: SizedBox(
+                width: 88,
+                height: double.infinity,
+                child: CustomPaint(
+                  painter: GlassPainter(
+                    colors,
+                    radius: 26,
+                    color: colors.isDark ? const Color(0x24FFFFFF) : const Color(0xD9FFFFFF),
+                  ),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                for (final (index, (label, icon, selectedIcon)) in _tabs.indexed)
+                  Expanded(
+                    child: Pressable(
+                      onTap: () => onSelected(index),
+                      selected: index == selected,
+                      scale: 0.92,
+                      child: MediaQuery.withClampedTextScaling(
+                        maxScaleFactor: 1.15,
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              index == selected ? selectedIcon : icon,
+                              size: 22,
+                              color: index == selected ? colors.ink : colors.soft,
+                            ),
+                            const SizedBox(width: double.infinity, height: 2),
+                            Text(
+                              label,
+                              style: AppText.small.copyWith(
+                                fontSize: 12.5,
+                                height: 1.2,
+                                fontWeight: FontWeight.w600,
+                                color: index == selected ? colors.ink : colors.soft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

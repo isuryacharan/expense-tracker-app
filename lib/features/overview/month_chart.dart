@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/app_colors.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/glass.dart';
 import '../transactions/transaction_format.dart';
 
-/// One column per month. The selected month has the accent colour, and tapping another selects it.
+/// One column per month. The selected month stands out, and tapping another selects it.
 class MonthChart extends StatelessWidget {
   const MonthChart({
     super.key,
@@ -16,58 +19,72 @@ class MonthChart extends StatelessWidget {
   final DateTime selected;
   final void Function(DateTime month) onSelected;
 
-  static const _columnHeight = 120.0;
+  static const _columnHeight = 54.0;
 
   @override
   Widget build(BuildContext context) {
     final largest = totals.values.fold(0, (a, b) => b > a ? b : a);
-    return Row(
-      children: [
-        for (final MapEntry(key: month, value: minor) in totals.entries)
-          Expanded(child: _buildColumn(context, month, minor, largest)),
-      ],
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: Row(
+        children: [
+          for (final MapEntry(key: month, value: minor) in totals.entries)
+            Expanded(child: _buildColumn(context, month, minor, largest)),
+        ],
+      ),
     );
   }
 
   Widget _buildColumn(BuildContext context, DateTime month, int minor, int largest) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final colors = AppColors.of(context);
     final isSelected = month == selected;
     // Refunds can make a month negative, which has no column.
-    final height = largest <= 0 || minor <= 0 ? 0.0 : _columnHeight * minor / largest;
+    final height = largest <= 0 || minor <= 0 ? 3.0 : 3 + (_columnHeight - 3) * minor / largest;
+    const duration = Duration(milliseconds: 600);
     return Semantics(
-      button: true,
-      selected: isSelected,
       label: '${shortMonth(month)} ${month.year}, ${formatTotal(minor)}',
       excludeSemantics: true,
+      button: true,
+      selected: isSelected,
       onTap: () => onSelected(month),
-      // The whole slot is the target, not only the column.
-      child: InkWell(
+      child: Pressable(
         onTap: () => onSelected(month),
         child: Column(
           children: [
-            Container(
-              height: _columnHeight,
-              alignment: Alignment.bottomCenter,
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+            AnimatedOpacity(
+              opacity: isSelected ? 1 : 0,
+              duration: duration,
+              curve: appCurve,
+              child: Text(
+                formatCompact(minor),
+                style: AppText.amount.copyWith(fontSize: 13, color: colors.ink),
               ),
-              child: Container(
-                width: 24,
-                height: height,
-                decoration: BoxDecoration(
-                  color: isSelected ? colors.primary : colors.outline,
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+            ),
+            const SizedBox(height: 4),
+            SizedBox(
+              height: _columnHeight,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: AnimatedContainer(
+                  duration: duration,
+                  curve: appCurve,
+                  width: 38,
+                  height: height,
+                  decoration: BoxDecoration(
+                    color: colors.ink.withValues(alpha: isSelected ? 1 : 0.14),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
+              padding: const EdgeInsets.only(top: 6, bottom: 4),
               child: Text(
                 shortMonth(month),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: isSelected ? colors.onSurface : colors.onSurfaceVariant,
-                  fontWeight: isSelected ? FontWeight.bold : null,
+                style: AppText.small.copyWith(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: isSelected ? colors.ink : colors.soft,
                 ),
               ),
             ),

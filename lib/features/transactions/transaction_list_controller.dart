@@ -179,6 +179,16 @@ class TransactionListController extends ChangeNotifier {
   List<Category> guessesFor(SavedTransaction transaction) =>
       _suggestions[merchantKey(transaction.merchant)]?.guesses ?? const [];
 
+  /// The categories that the owner spends in most often, to offer when the model has no guess.
+  List<Category> get usualCategories {
+    final counts = <Category, int>{};
+    for (final category in _categories.values) {
+      counts.update(category, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final used = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return {...used, Category.food, Category.shopping, Category.groceries}.toList();
+  }
+
   /// What a cash entry with this description gets when the owner doesn't choose.
   Category? suggestCategory(String description) =>
       automaticCategory(description, _merchantChoices ?? const {});

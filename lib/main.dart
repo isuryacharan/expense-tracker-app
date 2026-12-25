@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'categories/category_suggester.dart';
@@ -7,15 +9,21 @@ import 'features/database/database_gate.dart';
 import 'features/home_screen.dart';
 import 'features/permission/permission_gate.dart';
 import 'sms/sms_reader.dart';
+import 'ui/app_theme.dart';
+import 'ui/bubble_painting.dart';
 
-void main() => runApp(
-  ExpenseTrackerApp(
-    reader: AndroidSmsReader(),
-    openDatabase: openAppDatabase,
-    deleteDatabase: deleteAppDatabase,
-    loadSuggester: OnDeviceSuggester.load,
-  ),
-);
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  unawaited(loadBubbleShader());
+  runApp(
+    ExpenseTrackerApp(
+      reader: AndroidSmsReader(),
+      openDatabase: openAppDatabase,
+      deleteDatabase: deleteAppDatabase,
+      loadSuggester: OnDeviceSuggester.load,
+    ),
+  );
+}
 
 class ExpenseTrackerApp extends StatelessWidget {
   const ExpenseTrackerApp({
@@ -35,8 +43,8 @@ class ExpenseTrackerApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Expense Tracker',
-      theme: _theme(Brightness.light),
-      darkTheme: _theme(Brightness.dark),
+      theme: appTheme(Brightness.light),
+      darkTheme: appTheme(Brightness.dark),
       home: PermissionGate(
         reader: reader,
         child: DatabaseGate(
@@ -48,8 +56,4 @@ class ExpenseTrackerApp extends StatelessWidget {
       ),
     );
   }
-
-  ThemeData _theme(Brightness brightness) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1F5FBF), brightness: brightness),
-  );
 }

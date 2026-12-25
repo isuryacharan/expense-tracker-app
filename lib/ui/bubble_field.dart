@@ -623,10 +623,7 @@ class BubbleRoute<T> extends PageRouteBuilder<T> {
           );
           return FadeTransition(
             opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.16)),
-            child: ClipPath(
-              clipper: _CircleClipper(growth, center, radius),
-              child: child,
-            ),
+            child: ClipPath(clipper: _CircleClipper(growth, center, radius), child: child),
           );
         },
       );

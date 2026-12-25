@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_sheet.dart';
+import '../../ui/glass.dart';
 import '../notice.dart';
 
 /// Opens the database, then shows what [builder] returns. Closes it again when removed.
@@ -60,21 +64,15 @@ class _DatabaseGateState extends State<DatabaseGate> {
   }
 
   Future<void> _startAgain() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete saved transactions?'),
-        content: const Text(
+    final confirmed = await confirm(
+      context,
+      title: 'Delete saved transactions?',
+      text:
           'This can’t be undone. The app will then read your SMS inbox again. Cash entries, your '
           'category choices and transactions from messages you have deleted won’t come back.',
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-        ],
-      ),
+      action: 'Delete',
     );
-    if (confirmed != true || !mounted) return;
+    if (!confirmed || !mounted) return;
     await widget.deleteDatabase();
     if (mounted) await _retry();
   }
@@ -83,14 +81,15 @@ class _DatabaseGateState extends State<DatabaseGate> {
   Widget build(BuildContext context) {
     final database = _database;
     if (database != null) return widget.builder(database);
-    if (!_failed) return const Scaffold();
-    return Scaffold(
+    if (!_failed) return const AppPage(ground: Ground.overview, body: SizedBox());
+    return AppPage(
+      ground: Ground.overview,
       body: Notice(
         title: 'Couldn’t open your saved transactions',
         text: 'Try again first. If it keeps happening, delete them and read your messages again.',
         actions: [
-          FilledButton(onPressed: _retry, child: const Text('Try again')),
-          TextButton(onPressed: _startAgain, child: const Text('Delete and start again')),
+          PillButton('Try again', isFilled: true, onPressed: _retry),
+          PillButton('Delete and start again', onPressed: _startAgain),
         ],
       ),
     );

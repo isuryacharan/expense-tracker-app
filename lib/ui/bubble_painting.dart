@@ -28,16 +28,22 @@ class BubblePaint {
 
   static final _shadowPaints = <bool, Paint>{};
 
-  static Paint _shadowPaint(bool isDark) => _shadowPaints[isDark] ??= Paint()
-    ..shader = ui.Gradient.radial(
-      Offset.zero,
-      1,
-      [
-        for (final part in const [1.0, 0.85, 0.35, 0.0])
-          Color.fromRGBO(isDark ? 0 : 40, isDark ? 0 : 46, isDark ? 0 : 72, part * (isDark ? 0.42 : 0.2)),
-      ],
-      const [0, 0.45, 0.75, 1],
-    );
+  static Paint _shadowPaint(bool isDark) =>
+      _shadowPaints[isDark] ??= Paint()
+        ..shader = ui.Gradient.radial(
+          Offset.zero,
+          1,
+          [
+            for (final part in const [1.0, 0.85, 0.35, 0.0])
+              Color.fromRGBO(
+                isDark ? 0 : 40,
+                isDark ? 0 : 46,
+                isDark ? 0 : 72,
+                part * (isDark ? 0.42 : 0.2),
+              ),
+          ],
+          const [0, 0.45, 0.75, 1],
+        );
 
   void paintShadow(Canvas canvas, Offset center, double radius, {required bool isDark}) {
     if (radius < 1) return;

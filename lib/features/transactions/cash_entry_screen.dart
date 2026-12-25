@@ -5,6 +5,14 @@ import '../../data/app_database.dart';
 import '../../parsing/categorise.dart';
 import '../../parsing/parse_transaction.dart';
 import '../../parsing/parsed_transaction.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_sheet.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/date_picker.dart';
+import '../../ui/glass.dart';
+import '../../ui/switches.dart';
 import 'category_picker.dart';
 import 'transaction_format.dart';
 import 'transaction_list_controller.dart';
@@ -31,6 +39,7 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
   /// Null leaves the choice to the description.
   late Category? _category = widget.entry?.ownCategory;
   bool _busy = false;
+  bool _failed = false;
 
   String _initialAmount() {
     final minor = widget.entry?.amountMinor;
@@ -50,12 +59,8 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _date.isAfter(now) ? now : _date,
-      firstDate: DateTime(2000),
-      lastDate: now,
-    );
+    FocusScope.of(context).unfocus();
+    final picked = await pickDate(context, selected: _date, today: now);
     if (picked == null || !mounted || DateUtils.isSameDay(picked, _date)) return;
     // Today keeps the time, so new entries stay in order.
     setState(() => _date = DateUtils.isSameDay(picked, now) ? now : picked);
@@ -70,12 +75,11 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
     listenable: _description,
     builder: (context, _) {
       final category = _category ?? widget.controller.suggestCategory(_description.text);
-      return ListTile(
-        contentPadding: EdgeInsets.zero,
+      return AppRow(
         onTap: () => _pickCategory(category),
-        leading: Icon(category?.icon ?? Icons.label_outline),
-        title: const Text('Category'),
-        trailing: Text(category?.label ?? 'Choose (optional)'),
+        leading: IconOrb(category.icon, color: category.color),
+        title: 'Category',
+        trailing: _Choice(category?.label ?? 'Choose (optional)'),
       );
     },
   );
@@ -96,18 +100,13 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
   }
 
   Future<void> _delete() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete this cash entry?'),
-        content: const Text('This can’t be undone.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Delete')),
-        ],
-      ),
+    final confirmed = await confirm(
+      context,
+      title: 'Delete this cash entry?',
+      text: 'This can’t be undone.',
+      action: 'Delete',
     );
-    if (confirmed == true && mounted) {
+    if (confirmed && mounted) {
       await _finish(() => widget.database.deleteCashEntry(widget.entry!.id));
     }
   }
@@ -115,14 +114,18 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
   /// Runs [change] once, then closes the screen. Keeps what was typed if it fails.
   Future<void> _finish(Future<void> Function() change) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
     try {
       await change();
     } on Exception {
       if (!mounted) return;
-      setState(() => _busy = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Couldn’t save the change. Try again.')));
+      setState(() {
+        _busy = false;
+        _failed = true;
+      });
       return;
     }
     if (mounted) Navigator.pop(context);
@@ -131,39 +134,48 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
   @override
   Widget build(BuildContext context) {
     final isNew = widget.entry == null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(isNew ? 'Add cash' : 'Edit cash'),
+    final colors = AppColors.of(context);
+    final safe = MediaQuery.paddingOf(context);
+    final amountStyle = AppText.bigAmount.copyWith(color: colors.ink);
+    return AppPage(
+      ground: Ground.sorting,
+      bar: PageBar(
         actions: [
           if (!isNew)
-            IconButton(
-              onPressed: _busy ? null : _delete,
+            RoundButton(
+              icon: AppIcons.trashBold,
               tooltip: 'Delete',
-              icon: const Icon(Icons.delete_outline),
+              onPressed: _busy ? null : _delete,
             ),
         ],
       ),
       body: Form(
         key: _form,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.fromLTRB(16, safe.top + pageTopUnderBar, 16, safe.bottom + 24),
           children: [
-            SegmentedButton<Direction>(
-              segments: const [
-                ButtonSegment(value: Direction.debit, label: Text('Spent')),
-                ButtonSegment(value: Direction.credit, label: Text('Received')),
-              ],
-              selected: {_direction},
-              onSelectionChanged: (selected) => setState(() => _direction = selected.single),
+            PageTitle(isNew ? 'Add cash' : 'Edit cash'),
+            const SizedBox(height: 14),
+            SlidingChoice(
+              labels: const ['Spent', 'Received'],
+              selected: _direction == Direction.debit ? 0 : 1,
+              onSelected: (index) =>
+                  setState(() => _direction = index == 0 ? Direction.debit : Direction.credit),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _amount,
               autofocus: isNew,
-              decoration: const InputDecoration(
+              textAlign: TextAlign.center,
+              style: amountStyle,
+              decoration: InputDecoration(
                 labelText: 'Amount',
-                prefixText: '₹ ',
-                border: OutlineInputBorder(),
+                floatingLabelAlignment: FloatingLabelAlignment.center,
+                prefixText: '₹',
+                prefixStyle: amountStyle.copyWith(
+                  color: colors.ink.withValues(alpha: 0.5),
+                  fontWeight: FontWeight.w500,
+                ),
               ),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]'))],
@@ -172,31 +184,70 @@ class _CashEntryScreenState extends State<CashEntryScreen> {
                   ? 'Enter an amount, such as 50 or 49.50'
                   : null,
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             TextFormField(
               controller: _description,
+              style: AppText.row.copyWith(color: colors.ink),
               decoration: const InputDecoration(
                 labelText: 'What was it for? (optional)',
-                border: OutlineInputBorder(),
+                counterText: '',
               ),
               textCapitalization: TextCapitalization.sentences,
               textInputAction: TextInputAction.done,
               maxLength: 60,
               onFieldSubmitted: (_) => _save(),
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              onTap: _pickDate,
-              leading: const Icon(Icons.calendar_today_outlined),
-              title: const Text('Date'),
-              trailing: Text(formatDate(_date)),
+            const SizedBox(height: 14),
+            Panel(
+              children: [
+                AppRow(
+                  onTap: _pickDate,
+                  leading: const IconOrb(AppIcons.calendarBlankBold),
+                  title: 'Date',
+                  trailing: _Choice(formatDay(_date, DateTime.now())),
+                ),
+                if (_direction == Direction.debit) _buildCategory(),
+              ],
             ),
-            if (_direction == Direction.debit) _buildCategory(),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: _busy ? null : _save, child: const Text('Save')),
+            const SizedBox(height: 20),
+            if (_failed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  'Couldn’t save the change. Try again.',
+                  textAlign: TextAlign.center,
+                  style: AppText.body.copyWith(color: colors.danger),
+                ),
+              ),
+            PillButton('Save', isWide: true, isFilled: true, onPressed: _busy ? null : _save),
           ],
         ),
       ),
     );
   }
+}
+
+/// The current value of a row, with an arrow.
+class _Choice extends StatelessWidget {
+  const _Choice(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 180),
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.body.copyWith(color: AppColors.of(context).soft),
+        ),
+      ),
+      const RowArrow(),
+    ],
+  );
 }

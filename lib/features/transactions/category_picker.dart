@@ -1,34 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../parsing/categorise.dart';
-
-extension CategoryIcon on Category {
-  IconData get icon => switch (this) {
-    Category.food => Icons.restaurant,
-    Category.groceries => Icons.shopping_basket_outlined,
-    Category.personalCare => Icons.fitness_center,
-    Category.fuel => Icons.local_gas_station_outlined,
-    Category.transport => Icons.directions_car_outlined,
-    Category.travel => Icons.flight_outlined,
-    Category.homeServices => Icons.home_repair_service_outlined,
-    Category.mobile => Icons.wifi,
-    Category.subscriptions => Icons.subscriptions_outlined,
-    Category.gifts => Icons.card_giftcard,
-    Category.insurance => Icons.shield_outlined,
-    Category.loans => Icons.request_quote_outlined,
-    Category.investments => Icons.savings_outlined,
-    Category.taxes => Icons.account_balance_outlined,
-    Category.charges => Icons.credit_card_outlined,
-    Category.shopping => Icons.shopping_bag_outlined,
-    Category.bills => Icons.receipt_long_outlined,
-    Category.home => Icons.home_outlined,
-    Category.health => Icons.medical_services_outlined,
-    Category.entertainment => Icons.movie_outlined,
-    Category.education => Icons.school_outlined,
-    Category.family => Icons.people_outline,
-    Category.other => Icons.more_horiz,
-  };
-}
+import '../../ui/app_colors.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_sheet.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/glass.dart';
+import '../../ui/switches.dart';
 
 typedef CategoryChoice = ({Category category, bool onlyThisOne});
 
@@ -43,79 +21,119 @@ Future<CategoryChoice?> pickCategory(
 
   /// Offers "Only this one" when a choice would otherwise apply to every payment to a merchant.
   bool offerOnlyThisOne = false,
-}) => showModalBottomSheet<CategoryChoice>(
-  context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => _CategorySheet(title, selected, guesses, offerOnlyThisOne),
+}) => showAppSheet<CategoryChoice>(
+  context,
+  title: title,
+  children: (_) => [_CategoryOptions(selected, guesses, offerOnlyThisOne)],
 );
 
-class _CategorySheet extends StatefulWidget {
-  const _CategorySheet(this.title, this.selected, this.guesses, this.offerOnlyThisOne);
+class _CategoryOptions extends StatefulWidget {
+  const _CategoryOptions(this.selected, this.guesses, this.offerOnlyThisOne);
 
-  final String title;
   final Category? selected;
   final List<Category> guesses;
   final bool offerOnlyThisOne;
 
   @override
-  State<_CategorySheet> createState() => _CategorySheetState();
+  State<_CategoryOptions> createState() => _CategoryOptionsState();
 }
 
-class _CategorySheetState extends State<_CategorySheet> {
+class _CategoryOptionsState extends State<_CategoryOptions> {
   bool _onlyThisOne = false;
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 8),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        ListTile(title: Text(widget.title, style: Theme.of(context).textTheme.titleMedium)),
-        if (widget.offerOnlyThisOne)
-          SwitchListTile(
-            title: const Text('Only this one'),
-            subtitle: Text(
-              _onlyThisOne
-                  ? 'Other payments to this merchant stay as they are'
-                  : 'Applies to all past and future payments to this merchant',
-            ),
-            value: _onlyThisOne,
-            onChanged: (value) => setState(() => _onlyThisOne = value),
-          ),
-        if (widget.guesses.isNotEmpty) ...[
-          _heading('Best guesses'),
-          for (final category in widget.guesses) _option(category),
-        ],
-        for (final group in CategoryGroup.values) ...[
-          _heading(group.label),
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (widget.offerOnlyThisOne)
+        AppRow(
+          title: 'Only this one',
+          subtitle: _onlyThisOne
+              ? 'Other payments to this merchant stay as they are'
+              : 'Applies to all past and future payments to this merchant',
+          trailing: GlassSwitch(isOn: _onlyThisOne),
+          onTap: () => setState(() => _onlyThisOne = !_onlyThisOne),
+        ),
+      if (widget.guesses.isNotEmpty) ..._section('Best guesses', widget.guesses),
+      for (final group in CategoryGroup.values)
+        ..._section(group.label, [
           for (final category in Category.values)
-            if (category.group == group) _option(category),
-        ],
-      ],
-    ),
+            if (category.group == group) category,
+        ]),
+    ],
   );
 
-  Widget _heading(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Semantics(
-      header: true,
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelLarge
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+  List<Widget> _section(String heading, List<Category> categories) => [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(2, 16, 2, 8),
+      child: Semantics(
+        header: true,
+        child: Text(
+          heading,
+          style: AppText.small.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+            color: AppColors.of(context).soft,
+          ),
+        ),
       ),
     ),
-  );
+    LayoutBuilder(
+      builder: (context, constraints) {
+        // Two columns, unless the text is large.
+        final columns = MediaQuery.textScalerOf(context).scale(1) > 1.3 ? 1 : 2;
+        final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final category in categories)
+              SizedBox(
+                width: width,
+                child: CategoryOption(
+                  category,
+                  isSelected: category == widget.selected,
+                  onTap: () =>
+                      Navigator.pop(context, (category: category, onlyThisOne: _onlyThisOne)),
+                ),
+              ),
+          ],
+        );
+      },
+    ),
+  ];
+}
 
-  Widget _option(Category category) => ListTile(
-    dense: true,
-    leading: Icon(category.icon),
-    title: Text(category.label, style: Theme.of(context).textTheme.bodyLarge),
-    selected: category == widget.selected,
-    trailing: category == widget.selected ? const Icon(Icons.check) : null,
-    onTap: () => Navigator.pop(context, (category: category, onlyThisOne: _onlyThisOne)),
+class CategoryOption extends StatelessWidget {
+  const CategoryOption(this.category, {super.key, required this.isSelected, required this.onTap});
+
+  final Category category;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Pressable(
+    onTap: onTap,
+    selected: isSelected,
+    child: Glass(
+      radius: 22,
+      color: category.color.withValues(alpha: isSelected ? 0.34 : 0.1),
+      padding: const EdgeInsets.fromLTRB(8, 8, 10, 8),
+      child: Row(
+        spacing: 9,
+        children: [
+          IconOrb(category.icon, color: category.color),
+          Expanded(
+            child: Text(
+              category.label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.row.copyWith(fontSize: 14.5, height: 1.15),
+            ),
+          ),
+          if (isSelected) const Icon(AppIcons.checkBold, size: 16),
+        ],
+      ),
+    ),
   );
 }

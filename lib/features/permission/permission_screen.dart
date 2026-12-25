@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../sms/sms_reader.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_page.dart';
+import '../../ui/glass.dart';
 
 class PermissionScreen extends StatelessWidget {
   const PermissionScreen({
@@ -22,46 +26,63 @@ class PermissionScreen extends StatelessWidget {
     'OTPs and personal messages are ignored. The app cannot send SMS.',
   ];
 
+  static const _icons = [AppIcons.chatCircleText, AppIcons.lockKey, AppIcons.eyeSlash];
+
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final blocked = permission == SmsPermission.blocked;
-    return Scaffold(
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
-          children: [
-            Semantics(
-              header: true,
-              child: Text('Allow SMS access', style: textTheme.headlineMedium),
+    final safe = MediaQuery.paddingOf(context);
+    return AppPage(
+      ground: Ground.overview,
+      body: ListView(
+        padding: EdgeInsets.fromLTRB(20, safe.top + 48, 20, safe.bottom + 24),
+        children: [
+          const PageTitle('See where your money goes'),
+          const SizedBox(height: 14),
+          Panel(
+            children: [
+              for (final (index, reason) in _reasons.indexed)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 14,
+                    children: [
+                      IconOrb(_icons[index], color: const Color(0xFF4A6CF0)),
+                      Expanded(child: Text(reason)),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+          if (permission == SmsPermission.denied)
+            const _Warning(
+              'SMS access was denied. The app can’t show any transactions without it.',
             ),
-            for (final reason in _reasons)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: Text(reason, style: textTheme.bodyLarge),
-              ),
-            if (permission == SmsPermission.denied)
-              const _Warning(
-                'SMS access was denied. The app can’t show any transactions without it.',
-              ),
-            if (blocked)
-              const _Warning(
-                'Android has blocked the permission request. Open app settings, then choose '
-                'Permissions, SMS, Allow. If SMS can’t be changed, look for “Allow restricted '
-                'settings” in the ⋮ menu of the app settings page.',
-              ),
-            const SizedBox(height: 24),
-            if (blocked) ...[
-              FilledButton(onPressed: onOpenSettings, child: const Text('Open app settings')),
-              const SizedBox(height: 8),
-              TextButton(onPressed: onRequest, child: const Text('Ask again')),
-            ] else
-              FilledButton(
-                onPressed: onRequest,
-                child: Text(permission == null ? 'Allow SMS access' : 'Try again'),
-              ),
-          ],
-        ),
+          if (blocked)
+            const _Warning(
+              'Android has blocked the permission request. Open app settings, then choose '
+              'Permissions, SMS, Allow. If SMS can’t be changed, look for “Allow restricted '
+              'settings” in the ⋮ menu of the app settings page.',
+            ),
+          const SizedBox(height: 24),
+          if (blocked) ...[
+            PillButton(
+              'Open app settings',
+              isWide: true,
+              isFilled: true,
+              onPressed: onOpenSettings,
+            ),
+            const SizedBox(height: 8),
+            PillButton('Ask again', isWide: true, onPressed: onRequest),
+          ] else
+            PillButton(
+              permission == null ? 'Allow SMS access' : 'Try again',
+              isWide: true,
+              isFilled: true,
+              onPressed: onRequest,
+            ),
+        ],
       ),
     );
   }
@@ -73,10 +94,12 @@ class _Warning extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(top: 24),
-      child: Padding(padding: const EdgeInsets.all(16), child: Text(text)),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Glass(
+      color: AppColors.of(context).danger.withValues(alpha: 0.14),
+      padding: const EdgeInsets.all(16),
+      child: Text(text),
+    ),
+  );
 }

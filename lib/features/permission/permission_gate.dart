@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../sms/sms_reader.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_page.dart';
 import 'permission_screen.dart';
 
 /// Shows [child] once SMS access is granted, and the permission screen until then.
@@ -55,7 +57,7 @@ class _PermissionGateState extends State<PermissionGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_checked) return const Scaffold();
+    if (!_checked) return const AppPage(ground: Ground.overview, body: SizedBox());
     if (_permission == SmsPermission.granted) return widget.child;
     return PermissionScreen(
       permission: _permission,

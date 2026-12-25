@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/app_database.dart';
 import '../../parsing/categorise.dart';
 import '../../sms/sms_reader.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/rolling_amount.dart';
 import '../transactions/merge_selection.dart';
 import '../transactions/transaction_format.dart';
 import '../transactions/transaction_list_controller.dart';
@@ -41,6 +45,17 @@ class _CategoryTransactionsScreenState extends State<CategoryTransactionsScreen>
   DateTime get month => widget.month;
   Category? get category => widget.category;
 
+  late final _entrance = CurvedAnimation(
+    parent: ModalRoute.of(context)?.animation ?? kAlwaysCompleteAnimation,
+    curve: const Interval(0.35, 1, curve: Curves.easeOut),
+  );
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
@@ -50,38 +65,108 @@ class _CategoryTransactionsScreenState extends State<CategoryTransactionsScreen>
         controller.categoryOf,
       )[month];
       final transactions = summary?.transactions[category] ?? const [];
-      final total = formatTotal(summary?.byCategory[category] ?? 0);
       return buildSelectionScope(
-        child: Scaffold(
-          appBar: selectedIds != null
-              ? buildSelectionAppBar()
-              : AppBar(
-                  title: Text(category?.label ?? 'Not sorted'),
-                  actions: [if (transactions.length > 1) buildSelectButton()],
+        child: AppPage(
+          background: _CategoryGround(category),
+          bar: selectedIds != null
+              ? buildSelectionBar()
+              : PageBar(actions: [if (transactions.length > 1) buildSelectButton()]),
+          body: FadeTransition(
+            opacity: _entrance,
+            child: TransactionRows(
+              transactions: transactions,
+              reader: widget.reader,
+              database: database,
+              controller: controller,
+              selectedIds: selectedIds,
+              onToggle: toggleSelected,
+              top: pageTopUnderBar,
+              header: [
+                _Header(
+                  category: category,
+                  month: month,
+                  minor:
+                      summary?.byCategory[category] ??
+                      (category == Category.investments ? summary?.invested : null) ??
+                      0,
+                  count: transactions.length,
                 ),
-          body: Column(
-            children: [
-              ListTile(
-                title: Text('${shortMonth(month)} ${month.year}'),
-                trailing: Text(total, style: Theme.of(context).textTheme.titleMedium),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: transactions.isEmpty
-                    ? const Center(child: Text('Nothing here any more.'))
-                    : TransactionRows(
-                        transactions: transactions,
-                        reader: widget.reader,
-                        database: database,
-                        controller: controller,
-                        selectedIds: selectedIds,
-                        onToggle: toggleSelected,
-                      ),
-              ),
-            ],
+                if (transactions.isEmpty) const Center(child: Text('Nothing here any more.')),
+              ],
+            ),
           ),
         ),
       );
     },
   );
+}
+
+/// The category's colour, fading into the page.
+class _CategoryGround extends StatelessWidget {
+  const _CategoryGround(this.category);
+
+  final Category? category;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final color = category.color;
+    final top = Color.lerp(color, Colors.black, colors.isDark ? 0.24 : 0.08)!;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const GroundView(Ground.overview),
+        if (category != null)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [top, top.withValues(alpha: 0.92), top.withValues(alpha: 0)],
+                stops: const [0, 0.22, 0.6],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.category,
+    required this.month,
+    required this.minor,
+    required this.count,
+  });
+
+  final Category? category;
+  final DateTime month;
+  final int minor;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = category == null ? AppColors.of(context).ink : Colors.white;
+    return DefaultTextStyle.merge(
+      style: TextStyle(color: color),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(category.icon, size: 34, color: color),
+            const SizedBox(height: 10),
+            Semantics(header: true, child: Text(category.name, style: AppText.heading)),
+            RollingAmount(formatTotal(minor)),
+            Text(
+              '${count == 1 ? '1 payment' : '$count payments'} in '
+              '${monthTitle(month, DateTime.now())}',
+              style: AppText.body,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

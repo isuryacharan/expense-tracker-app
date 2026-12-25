@@ -4,10 +4,14 @@ import '../../data/app_database.dart';
 import '../../parsing/accounts.dart';
 import '../../parsing/parsed_transaction.dart';
 import '../../sms/sms_reader.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_sheet.dart';
+import '../../ui/glass.dart';
 import '../notice.dart';
-import '../transactions/transaction_format.dart';
 import '../transactions/transaction_list_controller.dart';
 import '../transactions/transactions_body.dart';
+import 'account_card.dart';
 import 'account_detail_screen.dart';
 
 /// Every account that the messages mention, with its balance. Several can be selected and merged.
@@ -30,6 +34,7 @@ class AccountsScreen extends StatefulWidget {
 class _AccountsScreenState extends State<AccountsScreen> {
   /// Keys of the selected accounts. Null when not selecting.
   Set<String>? _selectedKeys;
+  bool _showsHidden = false;
 
   TransactionListController get controller => widget.controller;
 
@@ -48,27 +53,21 @@ class _AccountsScreenState extends State<AccountsScreen> {
 
   Future<void> _merge() async {
     final selected = _selected;
-    final kept = await showDialog<Account>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('Merge ${selected.length} accounts'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              'Which one do you want to keep? The others become part of it. You can separate them '
-              'again from its page.',
-            ),
+    final kept = await showAppSheet<Account>(
+      context,
+      title: 'Merge ${selected.length} accounts',
+      text:
+          'Which one do you want to keep? The others become part of it. You can separate them '
+          'again from its page.',
+      children: (context) => [
+        for (final account in selected)
+          AppRow(
+            leading: IconOrb(account.type.icon, color: account.look.$1),
+            title: account.label,
+            subtitle: account.type?.label,
+            onTap: () => Navigator.pop(context, account),
           ),
-          for (final account in selected)
-            ListTile(
-              leading: Icon(account.type.icon),
-              title: Text(account.label),
-              subtitle: account.type == null ? null : Text(account.type!.label),
-              onTap: () => Navigator.pop(context, account),
-            ),
-        ],
-      ),
+      ],
     );
     if (kept == null) return;
     await widget.database.mergeAccounts([
@@ -85,47 +84,56 @@ class _AccountsScreenState extends State<AccountsScreen> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _stopSelecting();
     },
-    child: Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(kToolbarHeight),
-        child: ListenableBuilder(listenable: controller, builder: (context, _) => _buildAppBar()),
-      ),
-      body: TransactionsBody(controller: controller, builder: (context, _) => _buildList(context)),
+    child: Stack(
+      children: [
+        Positioned.fill(
+          child: TransactionsBody(
+            controller: controller,
+            builder: (context, _) => _buildList(context),
+          ),
+        ),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + pageTop,
+          left: 16,
+          right: 16,
+          child: ListenableBuilder(listenable: controller, builder: (context, _) => _buildBar()),
+        ),
+      ],
     ),
   );
 
-  Widget _buildAppBar() {
+  Widget _buildBar() {
     if (_selectedKeys == null) {
-      return AppBar(
-        title: const Text('Accounts'),
+      return PageBar(
+        showBack: false,
         actions: [
           if (controller.accounts.length > 1)
-            TextButton(
-              onPressed: () => setState(() => _selectedKeys = {}),
-              child: const Text('Select'),
-            ),
+            PillButton('Select', onPressed: () => setState(() => _selectedKeys = {})),
         ],
       );
     }
     final count = _selected.length;
-    return AppBar(
-      leading: IconButton(
-        onPressed: _stopSelecting,
-        tooltip: 'Stop selecting',
-        icon: const Icon(Icons.close),
-      ),
-      title: Text(count == 0 ? 'Select accounts' : '$count selected'),
-      actions: [TextButton(onPressed: count < 2 ? null : _merge, child: const Text('Merge'))],
+    return SelectionBar(
+      title: count == 0 ? 'Select accounts' : '$count selected',
+      onStop: _stopSelecting,
+      onMerge: count < 2 ? null : _merge,
     );
   }
 
   Widget _buildList(BuildContext context) {
     final shown = controller.accounts.where((account) => !account.isHidden);
     final hidden = controller.accounts.where((account) => account.isHidden).toList();
+    final safe = MediaQuery.paddingOf(context);
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        safe.top + pageTop,
+        16,
+        safe.bottom + tabsHeight + tabsMargin * 2 + 12,
+      ),
       children: [
+        const PageTitle('Accounts'),
         if (controller.accounts.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 96),
@@ -142,22 +150,30 @@ class _AccountsScreenState extends State<AccountsScreen> {
         ])
           if (shown.where((account) => account.type == type).toList() case final accounts
               when accounts.isNotEmpty) ...[
-            _Heading(heading),
-            for (final account in accounts) _row(context, account),
+            SectionHeading(heading, padding: const EdgeInsets.fromLTRB(6, 16, 6, 10)),
+            for (final account in accounts) _card(account),
           ],
-        if (hidden.isNotEmpty)
-          ExpansionTile(
-            title: Text('Hidden (${hidden.length})'),
-            children: [for (final account in hidden) _row(context, account)],
+        if (hidden.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Center(
+            child: PillButton(
+              'Hidden (${hidden.length})',
+              icon: _showsHidden ? AppIcons.eyeBold : AppIcons.eyeSlashBold,
+              onPressed: () => setState(() => _showsHidden = !_showsHidden),
+            ),
           ),
+          const SizedBox(height: 12),
+          if (_showsHidden)
+            for (final account in hidden) Opacity(opacity: 0.7, child: _card(account)),
+        ],
       ],
     );
   }
 
-  void _open(Account account) => Navigator.push(
+  void _open(Account account) => Navigator.push<void>(
     context,
-    MaterialPageRoute<void>(
-      builder: (_) => AccountDetailScreen(
+    AppRoute(
+      AccountDetailScreen(
         accountKey: account.key,
         reader: widget.reader,
         database: widget.database,
@@ -166,74 +182,40 @@ class _AccountsScreenState extends State<AccountsScreen> {
     ),
   );
 
-  Widget _row(BuildContext context, Account account) {
-    final theme = Theme.of(context);
-    final balance = account.balance;
-    final owed = account.owedMinor;
-    final isCard = account.type == AccountType.creditCard;
-    final isSelecting = _selectedKeys != null;
-    final isSelected = _selectedKeys?.contains(account.key) ?? false;
-    return ListTile(
-      selected: isSelected,
-      leading: isSelecting
-          ? Checkbox(value: isSelected, onChanged: (_) => _toggle(account))
-          : Icon(account.type.icon),
-      onLongPress: () => _toggle(account),
-      title: Text(account.label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(describeReport(account)),
-          if (owed != null) Text('About ${formatTotal(owed)} owed'),
-          if (account.type == null)
-            Text('Choose type', style: TextStyle(color: theme.colorScheme.primary)),
-        ],
+  Widget _card(Account account) {
+    final keys = _selectedKeys;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AccountHero(
+        account,
+        child: AccountCard(
+          account,
+          isSelected: keys?.contains(account.key),
+          onTap: () => keys != null ? _toggle(account) : _open(account),
+          onLongPress: () => _toggle(account),
+        ),
       ),
-      trailing: balance == null
-          ? null
-          : Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(formatTotal(balance.minor), style: theme.textTheme.titleMedium),
-                if (isCard) const Text('available'),
-              ],
-            ),
-      onTap: () => isSelecting ? _toggle(account) : _open(account),
     );
   }
 }
 
-extension AccountTypeIcon on AccountType? {
-  IconData get icon => switch (this) {
-    AccountType.savings => Icons.account_balance_outlined,
-    AccountType.creditCard => Icons.credit_card,
-    AccountType.wallet => Icons.account_balance_wallet_outlined,
-    null => Icons.help_outline,
-  };
-}
+/// Carries a card between the list and the account's page.
+class AccountHero extends StatelessWidget {
+  const AccountHero(this.account, {super.key, required this.child});
 
-/// Where the balance comes from, for a list.
-String describeReport(Account account) {
-  final balance = account.balance;
-  if (balance == null) {
-    return account.type == AccountType.creditCard ? 'Limit not reported' : 'Balance not reported';
-  }
-  final date = formatDate(balance.reportedAt);
-  return balance.isEstimated ? 'Estimated · last reported $date' : 'Reported $date';
-}
-
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-
-  final String text;
+  final Account account;
+  final Widget child;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+  Widget build(BuildContext context) => Hero(
+    tag: 'account ${account.key}',
+    // On its way, the card has no page around it to give it a text style.
+    flightShuttleBuilder: (_, _, _, _, _) => Material(
+      type: MaterialType.transparency,
+      child: FittedBox(
+        child: SizedBox(width: MediaQuery.sizeOf(context).width - 32, child: AccountCard(account)),
+      ),
     ),
+    child: child,
   );
 }

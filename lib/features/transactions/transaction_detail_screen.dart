@@ -3,6 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/app_database.dart';
 import '../../sms/sms_reader.dart';
 import '../../parsing/categorise.dart';
+import '../../ui/app_colors.dart';
+import '../../ui/app_icons.dart';
+import '../../ui/app_page.dart';
+import '../../ui/app_theme.dart';
+import '../../ui/glass.dart';
+import '../../ui/rolling_amount.dart';
 import 'category_picker.dart';
 import 'transaction_format.dart';
 import 'transaction_list_controller.dart';
@@ -56,10 +62,10 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
     });
   }
 
-  void _open(SavedTransaction transaction) => Navigator.pushReplacement(
+  void _open(SavedTransaction transaction) => Navigator.pushReplacement<void, void>(
     context,
-    MaterialPageRoute<void>(
-      builder: (_) => TransactionDetailScreen(
+    AppRoute(
+      TransactionDetailScreen(
         transaction: transaction,
         reader: widget.reader,
         database: widget.database,
@@ -86,18 +92,21 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       final category = widget.controller.categoryOf(widget.transaction);
       if (!widget.transaction.needsCategory) {
         // A refund takes the category of its payment.
-        return _Field('Category', category?.label);
+        if (category == null) return const SizedBox.shrink();
+        return Panel(children: [_Field('Category', category.label)]);
       }
-      return Card(
-        child: ListTile(
-          onTap: () => _chooseCategory(category),
-          leading: Icon(category?.icon ?? Icons.label_outline),
-          title: Text(category?.label ?? 'Choose category'),
-          subtitle: widget.controller.isSuggested(widget.transaction)
-              ? const Text('Suggested. Tap to confirm or change.')
-              : null,
-          trailing: const Icon(Icons.chevron_right),
-        ),
+      return Panel(
+        children: [
+          AppRow(
+            onTap: () => _chooseCategory(category),
+            leading: IconOrb(category.icon, color: category.color),
+            title: category?.label ?? 'Choose category',
+            subtitle: widget.controller.isSuggested(widget.transaction)
+                ? 'Suggested. Tap to confirm or change.'
+                : null,
+            trailing: const RowArrow(),
+          ),
+        ],
       );
     },
   );
@@ -105,102 +114,130 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final transaction = widget.transaction;
-    final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: const Text('Details')),
+    final colors = AppColors.of(context);
+    final safe = MediaQuery.paddingOf(context);
+    final account =
+        widget.controller.accountOf(transaction)?.label ??
+        (transaction.account == null ? null : '•• ${transaction.account}');
+    return AppPage(
+      bar: const PageBar(),
       body: ListView(
-        padding: EdgeInsets.fromLTRB(16, 8, 16, MediaQuery.paddingOf(context).bottom + 24),
+        padding: EdgeInsets.fromLTRB(16, safe.top + pageTopUnderBar, 16, safe.bottom + 24),
         children: [
-          Text(transaction.signedAmount, style: theme.textTheme.headlineMedium),
-          Text(transaction.title, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 16),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(header: true, child: Text(transaction.title, style: AppText.heading)),
+                RollingAmount(transaction.signedAmount),
+                Text(
+                  '${transaction.kindLabel} · ${formatDate(transaction.occurredAt)}',
+                  style: AppText.body.copyWith(color: colors.soft),
+                ),
+              ],
+            ),
+          ),
           if (transaction.needsReview)
-            Card(
-              color: theme.colorScheme.errorContainer,
-              child: const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Glass(
+                color: colors.danger.withValues(alpha: 0.14),
+                padding: const EdgeInsets.all(16),
+                child: const Text(
                   'Needs review: the app wasn’t sure about the amount or whether it was paid or '
                   'received. Compare it with the message below.',
                 ),
               ),
             ),
           _buildCategory(),
-          _Field('Type', transaction.kindLabel),
-          _Field('Date', formatDate(transaction.occurredAt)),
-          _Field(
-            'Account',
-            widget.controller.accountOf(transaction)?.label ??
-                (transaction.account == null ? null : '•• ${transaction.account}'),
+          const SizedBox(height: 12),
+          Panel(
+            children: [
+              if (account != null) _Field('Account', account),
+              if (transaction.reference case final reference?) _Field('Reference', reference),
+              _Field('Source', switch (transaction.source) {
+                TransactionSource.sms => 'SMS from ${transaction.sender}',
+                TransactionSource.notification => 'Notification',
+                TransactionSource.manual => 'Added by you',
+              }),
+            ],
           ),
-          _Field('Reference', transaction.reference),
-          _Field('Source', switch (transaction.source) {
-            TransactionSource.sms => 'SMS from ${transaction.sender}',
-            TransactionSource.notification => 'Notification',
-            TransactionSource.manual => 'Added by you',
-          }),
           FutureBuilder(
             future: _related,
             builder: (context, snapshot) {
               final related = snapshot.data;
               if (related == null) return const SizedBox.shrink();
-              return Card(
-                child: ListTile(
-                  onTap: () => _open(related),
-                  title: Text(
-                    transaction.isSelfTransfer ? 'Other half of this transfer' : 'Original payment',
-                  ),
-                  subtitle: Text('${related.title} · ${formatDate(related.occurredAt)}'),
-                  trailing: Text(related.signedAmount),
+              return Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Panel(
+                  children: [
+                    AppRow(
+                      onTap: () => _open(related),
+                      leading: const IconOrb(AppIcons.arrowsLeftRightBold),
+                      title: transaction.isSelfTransfer
+                          ? 'Other half of this transfer'
+                          : 'Original payment',
+                      subtitle: '${related.title} · ${formatDate(related.occurredAt)}',
+                      trailing: Text(related.signedAmount, style: AppText.amount),
+                    ),
+                  ],
                 ),
               );
             },
           ),
           FutureBuilder(
             future: _duplicates,
-            builder: (context, snapshot) => Column(
-              children: [
-                for (final duplicate in snapshot.data ?? const <SavedTransaction>[])
-                  Card(
-                    child: ListTile(
-                      title: Text(
-                        duplicate.isCashEntry
+            builder: (context, snapshot) {
+              final duplicates = snapshot.data ?? const <SavedTransaction>[];
+              return Padding(
+                padding: EdgeInsets.only(top: duplicates.isEmpty ? 0 : 12),
+                child: Panel(
+                  children: [
+                    for (final duplicate in duplicates)
+                      AppRow(
+                        maxTitleLines: 2,
+                        title: duplicate.isCashEntry
                             ? 'Also added by you'
                             : 'Also reported by ${duplicate.sender}',
+                        subtitle:
+                            '${duplicate.merchant == null ? '' : '${duplicate.merchant} · '}'
+                            '${duplicate.signedAmount}\n'
+                            '${formatDateTime(duplicate.receivedAt)}',
+                        trailing: PillButton('Separate', onPressed: () => _separate(duplicate)),
                       ),
-                      subtitle: Text(
-                        '${duplicate.merchant == null ? '' : '${duplicate.merchant} · '}'
-                        '${duplicate.signedAmount}\n'
-                        '${formatDateTime(duplicate.receivedAt)}',
-                      ),
-                      trailing: TextButton(
-                        onPressed: () => _separate(duplicate),
-                        child: const Text('Separate'),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+                  ],
+                ),
+              );
+            },
           ),
           if (transaction.source == TransactionSource.sms) ...[
-            const Divider(height: 32),
-            Text(
-              'Original message, received ${formatDateTime(transaction.receivedAt)}',
-              style: theme.textTheme.labelLarge,
-            ),
-            const SizedBox(height: 8),
-            FutureBuilder(
-              future: _message,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const SizedBox.shrink();
-                }
-                if (snapshot.hasError) return const Text('Couldn’t read the message.');
-                final body = snapshot.data;
-                return body == null
-                    ? const Text('This message is no longer in your SMS inbox.')
-                    : SelectableText(body);
-              },
+            const SectionHeading('Original message'),
+            Glass(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  FutureBuilder(
+                    future: _message,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const SizedBox.shrink();
+                      }
+                      if (snapshot.hasError) return const Text('Couldn’t read the message.');
+                      final body = snapshot.data;
+                      return body == null
+                          ? const Text('This message is no longer in your SMS inbox.')
+                          : SelectableText(body, style: AppText.body.copyWith(color: colors.ink));
+                    },
+                  ),
+                  Text(
+                    'Received ${formatDateTime(transaction.receivedAt)}',
+                    style: AppText.small.copyWith(color: colors.soft),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -213,26 +250,20 @@ class _Field extends StatelessWidget {
   const _Field(this.label, this.value);
 
   final String label;
-  final String? value;
+  final String value;
 
   @override
-  Widget build(BuildContext context) {
-    final value = this.value;
-    if (value == null) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
-        children: [
-          SizedBox(
-            width: 112,
-            child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-          ),
-          Expanded(child: Text(value)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 16,
+      children: [
+        Text(label, style: AppText.body.copyWith(color: AppColors.of(context).soft)),
+        Expanded(
+          child: Text(value, textAlign: TextAlign.end, style: AppText.row.copyWith(fontSize: 15.5)),
+        ),
+      ],
+    ),
+  );
 }
