@@ -194,6 +194,46 @@ void main() {
     });
   });
 
+  testWidgets('transactions can be merged and separated', (tester) async {
+    reader.inbox = [
+      fakeSms(0, 'Rs 40.00 debited from A/c XX1234 to DEMO TEA'),
+      fakeSms(300, 'Rs 40.00 spent on Card XX9876 at OTHER CAFE'),
+      fakeSms(600, 'Rs 90.00 debited from A/c XX1234 to DEMO SHOP'),
+    ];
+    await openApp(tester);
+    await tester.tap(find.byTooltip('Select to merge'));
+    await tester.pumpAndSettle();
+    expect(find.text('Select duplicates'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Transactions'), findsOneWidget);
+
+    await tester.longPress(find.text('DEMO TEA'));
+    await tester.pumpAndSettle();
+    final merge = find.widgetWithText(TextButton, 'Merge');
+    expect(tester.widget<TextButton>(merge).enabled, isFalse);
+    await tester.tap(find.text('OTHER CAFE'));
+    await tester.pumpAndSettle();
+    await tester.tap(merge);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(SimpleDialog), matching: find.text('DEMO TEA')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('OTHER CAFE'), findsNothing);
+    expect(find.text('DEMO SHOP'), findsOneWidget);
+
+    await tester.tap(find.text('DEMO TEA'));
+    await tester.pumpAndSettle();
+    expect(find.text('Also reported by AD-DEMOBK-S'), findsOneWidget);
+    await tester.tap(find.text('Separate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Separate'), findsNothing);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('OTHER CAFE'), findsOneWidget);
+  });
+
   group('permission', () {
     testWidgets('explains why, then shows messages once granted', (tester) async {
       reader

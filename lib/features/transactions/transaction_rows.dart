@@ -17,12 +17,20 @@ class TransactionRows extends StatelessWidget {
     required this.reader,
     required this.database,
     required this.controller,
+    this.selectedIds,
+    this.onToggle,
   });
 
   final List<SavedTransaction> transactions;
   final SmsReader reader;
   final AppDatabase database;
   final TransactionListController controller;
+
+  /// Null when not selecting.
+  final Set<int>? selectedIds;
+
+  /// Called for a long press, and for a tap while selecting. Null when nothing can be selected.
+  final void Function(SavedTransaction)? onToggle;
 
   void _open(BuildContext context, SavedTransaction transaction) => Navigator.push(
     context,
@@ -49,7 +57,11 @@ class TransactionRows extends StatelessWidget {
       transactions[index],
       category: controller.categoryOf(transactions[index]),
       isSuggested: controller.isSuggested(transactions[index]),
-      onTap: () => _open(context, transactions[index]),
+      isSelected: selectedIds?.contains(transactions[index].id),
+      onTap: () => selectedIds == null
+          ? _open(context, transactions[index])
+          : onToggle!(transactions[index]),
+      onLongPress: onToggle == null ? null : () => onToggle!(transactions[index]),
     ),
   );
 }
@@ -59,13 +71,19 @@ class _TransactionRow extends StatelessWidget {
     this.transaction, {
     required this.category,
     required this.isSuggested,
+    required this.isSelected,
     required this.onTap,
+    required this.onLongPress,
   });
 
   final SavedTransaction transaction;
   final Category? category;
   final bool isSuggested;
+
+  /// Null when not selecting.
+  final bool? isSelected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +99,9 @@ class _TransactionRow extends StatelessWidget {
     ].join(' · ');
     return ListTile(
       onTap: onTap,
+      onLongPress: onLongPress,
+      selected: isSelected ?? false,
+      leading: isSelected == null ? null : Checkbox(value: isSelected, onChanged: (_) => onTap()),
       title: Text(transaction.title, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

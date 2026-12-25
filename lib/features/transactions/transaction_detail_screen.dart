@@ -28,7 +28,7 @@ class TransactionDetailScreen extends StatefulWidget {
 class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   late final _message = _readMessage();
   late final _related = _readRelated();
-  late final _duplicates = widget.database.duplicatesOf(widget.transaction.id);
+  late var _duplicates = widget.database.duplicatesOf(widget.transaction.id);
 
   /// The original text comes from the inbox each time, because it is never saved.
   Future<String?> _readMessage() async {
@@ -46,6 +46,14 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
   Future<SavedTransaction?> _readRelated() async {
     final id = widget.transaction.relatedTo;
     return id == null ? null : widget.database.transactionById(id);
+  }
+
+  Future<void> _separate(SavedTransaction duplicate) async {
+    await widget.database.separateTransaction(duplicate.id);
+    if (!mounted) return;
+    setState(() {
+      _duplicates = widget.database.duplicatesOf(widget.transaction.id);
+    });
   }
 
   void _open(SavedTransaction transaction) => Navigator.pushReplacement(
@@ -153,9 +161,23 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
             builder: (context, snapshot) => Column(
               children: [
                 for (final duplicate in snapshot.data ?? const <SavedTransaction>[])
-                  _Field(
-                    'Also reported by',
-                    '${duplicate.sender}, ${formatDateTime(duplicate.receivedAt)}',
+                  Card(
+                    child: ListTile(
+                      title: Text(
+                        duplicate.isCashEntry
+                            ? 'Also added by you'
+                            : 'Also reported by ${duplicate.sender}',
+                      ),
+                      subtitle: Text(
+                        '${duplicate.merchant == null ? '' : '${duplicate.merchant} · '}'
+                        '${duplicate.signedAmount}\n'
+                        '${formatDateTime(duplicate.receivedAt)}',
+                      ),
+                      trailing: TextButton(
+                        onPressed: () => _separate(duplicate),
+                        child: const Text('Separate'),
+                      ),
+                    ),
                   ),
               ],
             ),

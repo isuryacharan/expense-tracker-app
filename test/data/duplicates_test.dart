@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:expense_tracker/data/app_database.dart';
 import 'package:expense_tracker/data/sms_importer.dart';
+import 'package:expense_tracker/parsing/parsed_transaction.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -11,6 +12,7 @@ typedef _Sms = (num, String, String);
 
 void main() {
   late AppDatabase database;
+  late FakeSmsReader reader;
   setUp(() => database = AppDatabase(NativeDatabase.memory()));
   tearDown(() => database.close());
 
@@ -24,7 +26,8 @@ void main() {
           receivedAt: DateTime(2026, 1, 5, 12).add(Duration(seconds: (minute * 60).round())),
         ),
     ];
-    await SmsImporter(FakeSmsReader()..inbox = inbox.reversed.toList(), database).import();
+    reader = FakeSmsReader()..inbox = inbox.reversed.toList();
+    await SmsImporter(reader, database).import();
     return database.watchTransactions().first;
   }
 
@@ -91,6 +94,73 @@ void main() {
     expect(await count(), 1);
     await database.separateAccount('HDFC Bank|7777');
     expect(await count(), 2);
+  });
+
+  group('the owner', () {
+    const other = 'Paid Rs 500 to OTHER CAFE via UPI';
+    Future<List<SavedTransaction>> shown() => database.watchTransactions().first;
+    Future<void> importAgain() async {
+      await database.saveImportState(importedUpTo: DateTime(2026), parserVersion: 0);
+      await SmsImporter(reader, database).import();
+    }
+
+    test('can merge anything, which stays after another import', () async {
+      var rows = await import([(0, bank, debit), (300, 'VM-PHONPE-S', other)]);
+      final kept = rows.singleWhere((t) => t.merchant == 'OTHER CAFE');
+      final merged = rows.singleWhere((t) => t != kept);
+      await database.mergeTransactions([merged.id], into: kept.id);
+      await importAgain();
+      rows = await shown();
+      expect(rows.single.id, kept.id);
+      expect((await database.duplicatesOf(kept.id)).single.id, merged.id);
+
+      await database.separateTransaction(merged.id);
+      await importAgain();
+      expect(await shown(), hasLength(2));
+    });
+
+    test('can separate what the app merged', () async {
+      final rows = await import([
+        (0, bank, debit),
+        (1, 'VM-PHONPE-S', 'Paid Rs 500 to DEMO STORE via UPI'),
+      ]);
+      await database.separateTransaction((await database.duplicatesOf(rows.single.id)).single.id);
+      await importAgain();
+      expect(await shown(), hasLength(2));
+    });
+
+    test('merges the duplicates that a transaction already has', () async {
+      final rows = await import([
+        (0, bank, debit),
+        (1, 'VM-PHONPE-S', 'Paid Rs 500 to DEMO STORE via UPI'),
+        (300, 'VM-PHONPE-S', other),
+      ]);
+      expect(rows, hasLength(2));
+      final kept = rows.singleWhere((t) => t.merchant == 'OTHER CAFE');
+      await database.mergeTransactions([
+        for (final t in rows)
+          if (t != kept) t.id,
+      ], into: kept.id);
+      expect((await shown()).single.id, kept.id);
+      expect(await database.duplicatesOf(kept.id), hasLength(2));
+    });
+
+    test('can merge a cash entry into a message', () async {
+      await import([(0, bank, debit)]);
+      await database.saveCashEntry(
+        amountMinor: 50000,
+        direction: Direction.debit,
+        description: 'Shop',
+        occurredAt: DateTime(2026, 1, 5),
+      );
+      final rows = await shown();
+      final cash = rows.singleWhere((t) => t.merchant == 'Shop');
+      final kept = rows.singleWhere((t) => t != cash);
+      await database.mergeTransactions([cash.id], into: kept.id);
+      expect((await shown()).single.id, kept.id);
+      await database.separateTransaction(cash.id);
+      expect(await shown(), hasLength(2));
+    });
   });
 
   group('two payments', () {

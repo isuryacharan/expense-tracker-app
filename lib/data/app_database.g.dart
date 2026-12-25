@@ -200,6 +200,15 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
         type: DriftSqlType.string,
         requiredDuringInsert: false,
       ).withConverter<Category?>($TransactionsTable.$converterwordingCategoryn);
+  static const VerificationMeta _ownDuplicateOfMeta = const VerificationMeta('ownDuplicateOf');
+  @override
+  late final GeneratedColumn<int> ownDuplicateOf = GeneratedColumn<int>(
+    'own_duplicate_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _duplicateOfMeta = const VerificationMeta('duplicateOf');
   @override
   late final GeneratedColumn<int> duplicateOf = GeneratedColumn<int>(
@@ -252,6 +261,7 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
     balanceMinor,
     ownCategory,
     wordingCategory,
+    ownDuplicateOf,
     duplicateOf,
     relatedTo,
     isSelfTransfer,
@@ -351,6 +361,12 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
       context.handle(
         _balanceMinorMeta,
         balanceMinor.isAcceptableOrUnknown(data['balance_minor']!, _balanceMinorMeta),
+      );
+    }
+    if (data.containsKey('own_duplicate_of')) {
+      context.handle(
+        _ownDuplicateOfMeta,
+        ownDuplicateOf.isAcceptableOrUnknown(data['own_duplicate_of']!, _ownDuplicateOfMeta),
       );
     }
     if (data.containsKey('duplicate_of')) {
@@ -468,6 +484,10 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
           data['${effectivePrefix}wording_category'],
         ),
       ),
+      ownDuplicateOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}own_duplicate_of'],
+      ),
       duplicateOf: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}duplicate_of'],
@@ -539,6 +559,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
 
   /// From categoryFromWording, saved because the message text isn't.
   final Category? wordingCategory;
+
+  /// The owner's decision about duplicates: the id of the transaction that this one repeats, or its
+  /// own id when it repeats nothing. Null leaves it to matchTransactions.
+  final int? ownDuplicateOf;
   final int? duplicateOf;
   final int? relatedTo;
   final bool isSelfTransfer;
@@ -564,6 +588,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     this.balanceMinor,
     this.ownCategory,
     this.wordingCategory,
+    this.ownDuplicateOf,
     this.duplicateOf,
     this.relatedTo,
     required this.isSelfTransfer,
@@ -628,6 +653,9 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
         $TransactionsTable.$converterwordingCategoryn.toSql(wordingCategory),
       );
     }
+    if (!nullToAbsent || ownDuplicateOf != null) {
+      map['own_duplicate_of'] = Variable<int>(ownDuplicateOf);
+    }
     if (!nullToAbsent || duplicateOf != null) {
       map['duplicate_of'] = Variable<int>(duplicateOf);
     }
@@ -665,6 +693,9 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       wordingCategory: wordingCategory == null && nullToAbsent
           ? const Value.absent()
           : Value(wordingCategory),
+      ownDuplicateOf: ownDuplicateOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownDuplicateOf),
       duplicateOf: duplicateOf == null && nullToAbsent ? const Value.absent() : Value(duplicateOf),
       relatedTo: relatedTo == null && nullToAbsent ? const Value.absent() : Value(relatedTo),
       isSelfTransfer: Value(isSelfTransfer),
@@ -705,6 +736,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       wordingCategory: $TransactionsTable.$converterwordingCategoryn.fromJson(
         serializer.fromJson<String?>(json['wordingCategory']),
       ),
+      ownDuplicateOf: serializer.fromJson<int?>(json['ownDuplicateOf']),
       duplicateOf: serializer.fromJson<int?>(json['duplicateOf']),
       relatedTo: serializer.fromJson<int?>(json['relatedTo']),
       isSelfTransfer: serializer.fromJson<bool>(json['isSelfTransfer']),
@@ -743,6 +775,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       'wordingCategory': serializer.toJson<String?>(
         $TransactionsTable.$converterwordingCategoryn.toJson(wordingCategory),
       ),
+      'ownDuplicateOf': serializer.toJson<int?>(ownDuplicateOf),
       'duplicateOf': serializer.toJson<int?>(duplicateOf),
       'relatedTo': serializer.toJson<int?>(relatedTo),
       'isSelfTransfer': serializer.toJson<bool>(isSelfTransfer),
@@ -771,6 +804,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     Value<int?> balanceMinor = const Value.absent(),
     Value<Category?> ownCategory = const Value.absent(),
     Value<Category?> wordingCategory = const Value.absent(),
+    Value<int?> ownDuplicateOf = const Value.absent(),
     Value<int?> duplicateOf = const Value.absent(),
     Value<int?> relatedTo = const Value.absent(),
     bool? isSelfTransfer,
@@ -796,6 +830,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     balanceMinor: balanceMinor.present ? balanceMinor.value : this.balanceMinor,
     ownCategory: ownCategory.present ? ownCategory.value : this.ownCategory,
     wordingCategory: wordingCategory.present ? wordingCategory.value : this.wordingCategory,
+    ownDuplicateOf: ownDuplicateOf.present ? ownDuplicateOf.value : this.ownDuplicateOf,
     duplicateOf: duplicateOf.present ? duplicateOf.value : this.duplicateOf,
     relatedTo: relatedTo.present ? relatedTo.value : this.relatedTo,
     isSelfTransfer: isSelfTransfer ?? this.isSelfTransfer,
@@ -825,6 +860,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       wordingCategory: data.wordingCategory.present
           ? data.wordingCategory.value
           : this.wordingCategory,
+      ownDuplicateOf: data.ownDuplicateOf.present ? data.ownDuplicateOf.value : this.ownDuplicateOf,
       duplicateOf: data.duplicateOf.present ? data.duplicateOf.value : this.duplicateOf,
       relatedTo: data.relatedTo.present ? data.relatedTo.value : this.relatedTo,
       isSelfTransfer: data.isSelfTransfer.present ? data.isSelfTransfer.value : this.isSelfTransfer,
@@ -855,6 +891,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
           ..write('balanceMinor: $balanceMinor, ')
           ..write('ownCategory: $ownCategory, ')
           ..write('wordingCategory: $wordingCategory, ')
+          ..write('ownDuplicateOf: $ownDuplicateOf, ')
           ..write('duplicateOf: $duplicateOf, ')
           ..write('relatedTo: $relatedTo, ')
           ..write('isSelfTransfer: $isSelfTransfer')
@@ -885,6 +922,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     balanceMinor,
     ownCategory,
     wordingCategory,
+    ownDuplicateOf,
     duplicateOf,
     relatedTo,
     isSelfTransfer,
@@ -914,6 +952,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
           other.balanceMinor == this.balanceMinor &&
           other.ownCategory == this.ownCategory &&
           other.wordingCategory == this.wordingCategory &&
+          other.ownDuplicateOf == this.ownDuplicateOf &&
           other.duplicateOf == this.duplicateOf &&
           other.relatedTo == this.relatedTo &&
           other.isSelfTransfer == this.isSelfTransfer);
@@ -941,6 +980,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
   final Value<int?> balanceMinor;
   final Value<Category?> ownCategory;
   final Value<Category?> wordingCategory;
+  final Value<int?> ownDuplicateOf;
   final Value<int?> duplicateOf;
   final Value<int?> relatedTo;
   final Value<bool> isSelfTransfer;
@@ -966,6 +1006,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     this.balanceMinor = const Value.absent(),
     this.ownCategory = const Value.absent(),
     this.wordingCategory = const Value.absent(),
+    this.ownDuplicateOf = const Value.absent(),
     this.duplicateOf = const Value.absent(),
     this.relatedTo = const Value.absent(),
     this.isSelfTransfer = const Value.absent(),
@@ -992,6 +1033,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     this.balanceMinor = const Value.absent(),
     this.ownCategory = const Value.absent(),
     this.wordingCategory = const Value.absent(),
+    this.ownDuplicateOf = const Value.absent(),
     this.duplicateOf = const Value.absent(),
     this.relatedTo = const Value.absent(),
     this.isSelfTransfer = const Value.absent(),
@@ -1025,6 +1067,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     Expression<int>? balanceMinor,
     Expression<String>? ownCategory,
     Expression<String>? wordingCategory,
+    Expression<int>? ownDuplicateOf,
     Expression<int>? duplicateOf,
     Expression<int>? relatedTo,
     Expression<bool>? isSelfTransfer,
@@ -1051,6 +1094,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
       if (balanceMinor != null) 'balance_minor': balanceMinor,
       if (ownCategory != null) 'own_category': ownCategory,
       if (wordingCategory != null) 'wording_category': wordingCategory,
+      if (ownDuplicateOf != null) 'own_duplicate_of': ownDuplicateOf,
       if (duplicateOf != null) 'duplicate_of': duplicateOf,
       if (relatedTo != null) 'related_to': relatedTo,
       if (isSelfTransfer != null) 'is_self_transfer': isSelfTransfer,
@@ -1079,6 +1123,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     Value<int?>? balanceMinor,
     Value<Category?>? ownCategory,
     Value<Category?>? wordingCategory,
+    Value<int?>? ownDuplicateOf,
     Value<int?>? duplicateOf,
     Value<int?>? relatedTo,
     Value<bool>? isSelfTransfer,
@@ -1105,6 +1150,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
       balanceMinor: balanceMinor ?? this.balanceMinor,
       ownCategory: ownCategory ?? this.ownCategory,
       wordingCategory: wordingCategory ?? this.wordingCategory,
+      ownDuplicateOf: ownDuplicateOf ?? this.ownDuplicateOf,
       duplicateOf: duplicateOf ?? this.duplicateOf,
       relatedTo: relatedTo ?? this.relatedTo,
       isSelfTransfer: isSelfTransfer ?? this.isSelfTransfer,
@@ -1185,6 +1231,9 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
         $TransactionsTable.$converterwordingCategoryn.toSql(wordingCategory.value),
       );
     }
+    if (ownDuplicateOf.present) {
+      map['own_duplicate_of'] = Variable<int>(ownDuplicateOf.value);
+    }
     if (duplicateOf.present) {
       map['duplicate_of'] = Variable<int>(duplicateOf.value);
     }
@@ -1221,6 +1270,7 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
           ..write('balanceMinor: $balanceMinor, ')
           ..write('ownCategory: $ownCategory, ')
           ..write('wordingCategory: $wordingCategory, ')
+          ..write('ownDuplicateOf: $ownDuplicateOf, ')
           ..write('duplicateOf: $duplicateOf, ')
           ..write('relatedTo: $relatedTo, ')
           ..write('isSelfTransfer: $isSelfTransfer')
@@ -2543,6 +2593,7 @@ typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion Functi
   Value<int?> balanceMinor,
   Value<Category?> ownCategory,
   Value<Category?> wordingCategory,
+  Value<int?> ownDuplicateOf,
   Value<int?> duplicateOf,
   Value<int?> relatedTo,
   Value<bool> isSelfTransfer,
@@ -2569,6 +2620,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion Functi
   Value<int?> balanceMinor,
   Value<Category?> ownCategory,
   Value<Category?> wordingCategory,
+  Value<int?> ownDuplicateOf,
   Value<int?> duplicateOf,
   Value<int?> relatedTo,
   Value<bool> isSelfTransfer,
@@ -2661,6 +2713,9 @@ class $$TransactionsTableFilterComposer extends Composer<_$AppDatabase, $Transac
         builder: (column) => ColumnWithTypeConverterFilters(column),
       );
 
+  ColumnFilters<int> get ownDuplicateOf =>
+      $composableBuilder(column: $table.ownDuplicateOf, builder: (column) => ColumnFilters(column));
+
   ColumnFilters<int> get duplicateOf =>
       $composableBuilder(column: $table.duplicateOf, builder: (column) => ColumnFilters(column));
 
@@ -2741,6 +2796,11 @@ class $$TransactionsTableOrderingComposer extends Composer<_$AppDatabase, $Trans
 
   ColumnOrderings<String> get wordingCategory => $composableBuilder(
     column: $table.wordingCategory,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get ownDuplicateOf => $composableBuilder(
+    column: $table.ownDuplicateOf,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2826,6 +2886,9 @@ class $$TransactionsTableAnnotationComposer extends Composer<_$AppDatabase, $Tra
   GeneratedColumnWithTypeConverter<Category?, String> get wordingCategory =>
       $composableBuilder(column: $table.wordingCategory, builder: (column) => column);
 
+  GeneratedColumn<int> get ownDuplicateOf =>
+      $composableBuilder(column: $table.ownDuplicateOf, builder: (column) => column);
+
   GeneratedColumn<int> get duplicateOf =>
       $composableBuilder(column: $table.duplicateOf, builder: (column) => column);
 
@@ -2883,6 +2946,7 @@ class $$TransactionsTableTableManager
                 Value<int?> balanceMinor = const Value.absent(),
                 Value<Category?> ownCategory = const Value.absent(),
                 Value<Category?> wordingCategory = const Value.absent(),
+                Value<int?> ownDuplicateOf = const Value.absent(),
                 Value<int?> duplicateOf = const Value.absent(),
                 Value<int?> relatedTo = const Value.absent(),
                 Value<bool> isSelfTransfer = const Value.absent(),
@@ -2908,6 +2972,7 @@ class $$TransactionsTableTableManager
                 balanceMinor: balanceMinor,
                 ownCategory: ownCategory,
                 wordingCategory: wordingCategory,
+                ownDuplicateOf: ownDuplicateOf,
                 duplicateOf: duplicateOf,
                 relatedTo: relatedTo,
                 isSelfTransfer: isSelfTransfer,
@@ -2935,6 +3000,7 @@ class $$TransactionsTableTableManager
                 Value<int?> balanceMinor = const Value.absent(),
                 Value<Category?> ownCategory = const Value.absent(),
                 Value<Category?> wordingCategory = const Value.absent(),
+                Value<int?> ownDuplicateOf = const Value.absent(),
                 Value<int?> duplicateOf = const Value.absent(),
                 Value<int?> relatedTo = const Value.absent(),
                 Value<bool> isSelfTransfer = const Value.absent(),
@@ -2960,6 +3026,7 @@ class $$TransactionsTableTableManager
                 balanceMinor: balanceMinor,
                 ownCategory: ownCategory,
                 wordingCategory: wordingCategory,
+                ownDuplicateOf: ownDuplicateOf,
                 duplicateOf: duplicateOf,
                 relatedTo: relatedTo,
                 isSelfTransfer: isSelfTransfer,

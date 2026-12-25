@@ -49,6 +49,10 @@ class Transactions extends Table {
   /// From categoryFromWording, saved because the message text isn't.
   TextColumn get wordingCategory => textEnum<Category>().nullable()();
 
+  /// The owner's decision about duplicates: the id of the transaction that this one repeats, or its
+  /// own id when it repeats nothing. Null leaves it to matchTransactions.
+  IntColumn get ownDuplicateOf => integer().nullable()();
+
   // Set by matchTransactions, and worked out again after every import.
   IntColumn get duplicateOf => integer().nullable()();
   IntColumn get relatedTo => integer().nullable()();
@@ -116,7 +120,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -133,6 +137,9 @@ class AppDatabase extends _$AppDatabase {
         await migrator.addColumn(transactions, transactions.balanceMinor);
         await migrator.createTable(balanceReports);
         await migrator.createTable(accountSettings);
+      }
+      if (from < 4) {
+        await migrator.addColumn(transactions, transactions.ownDuplicateOf);
       }
     }),
   );
@@ -302,12 +309,27 @@ class AppDatabase extends _$AppDatabase {
         await batch((batch) => batch.insertAllOnConflictUpdate(balanceReports, rows));
       });
 
-  /// Works out duplicates, refunds and self-transfers for everything saved so far. Cash entries
-  /// are left out, because an equal amount in an SMS is a different transaction.
-  Future<void> updateMatches() => transaction(() async {
-    final rows = await (select(
+  /// Makes [ids] duplicates of the transaction [into], together with their own duplicates.
+  Future<void> mergeTransactions(Iterable<int> ids, {required int into}) => transaction(() async {
+    await (update(transactions)
+          ..where((t) => (t.id.isIn(ids) | t.duplicateOf.isIn(ids)) & t.id.equals(into).not()))
+        .write(TransactionsCompanion(ownDuplicateOf: Value(into)));
+    await updateMatches();
+  });
+
+  /// Makes a duplicate a transaction of its own again, whoever merged it.
+  Future<void> separateTransaction(int id) => transaction(() async {
+    await (update(
       transactions,
-    )..where((t) => t.source.equalsValue(TransactionSource.manual).not())).get();
+    )..where((t) => t.id.equals(id))).write(TransactionsCompanion(ownDuplicateOf: Value(id)));
+    await updateMatches();
+  });
+
+  /// Works out duplicates, refunds and self-transfers for everything saved so far. Cash entries
+  /// only count when the owner merged them, because an equal amount in an SMS is usually a different
+  /// transaction.
+  Future<void> updateMatches() => transaction(() async {
+    final rows = await select(transactions).get();
     final choices = _toChoices(await select(accountSettings).get());
     final matches = await _match(rows, choices);
     await batch((batch) {
@@ -350,30 +372,34 @@ class AppDatabase extends _$AppDatabase {
     final knownSenders = <String, bool>{};
     bool isKnown(String sender) =>
         knownSenders.putIfAbsent(sender, () => bankOfSender(sender) != null);
-    return matchTransactions([
-      for (final row in rows)
-        MatchCandidate(
-          id: row.id,
-          amountMinor: row.amountMinor,
-          currency: row.currency,
-          direction: row.direction,
-          kind: row.kind,
-          merchant: row.merchant,
-          account: row.account,
-          reference: row.reference,
-          receivedAt: row.receivedAt,
-          template: row.template,
-          bank: row.bank,
-          accountKey: accountKeys[row.id],
-          accountType: row.accountType,
-          balanceMinor: row.balanceMinor,
-          isFromShop:
-              row.account == null &&
-              row.accountType == null &&
-              row.sender != null &&
-              row.bank == unknownBankName(row.sender!) &&
-              !isKnown(row.sender!),
-        ),
-    ]);
+    return matchTransactions(
+      [
+        for (final row in rows)
+          if (row.source != TransactionSource.manual || row.ownDuplicateOf != null)
+            MatchCandidate(
+              id: row.id,
+              amountMinor: row.amountMinor,
+              currency: row.currency,
+              direction: row.direction,
+              kind: row.kind,
+              merchant: row.merchant,
+              account: row.account,
+              reference: row.reference,
+              receivedAt: row.receivedAt,
+              template: row.template,
+              bank: row.bank,
+              accountKey: accountKeys[row.id],
+              accountType: row.accountType,
+              balanceMinor: row.balanceMinor,
+              isFromShop:
+                  row.account == null &&
+                  row.accountType == null &&
+                  row.sender != null &&
+                  row.bank == unknownBankName(row.sender!) &&
+                  !isKnown(row.sender!),
+            ),
+      ],
+      ownDuplicates: {for (final row in rows) row.id: ?row.ownDuplicateOf},
+    );
   }
 }

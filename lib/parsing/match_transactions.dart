@@ -76,8 +76,25 @@ String messageTemplate(String body) {
 }
 
 /// Finds duplicates, refunds and self-transfers. Returns only the transactions that matched.
-Map<int, TransactionMatch> matchTransactions(Iterable<MatchCandidate> transactions) {
-  final sorted = [...transactions]
+///
+/// [ownDuplicates] are the owner's decisions, which always win: the id of a transaction with the id
+/// of the one that it repeats, or with its own id when it repeats nothing.
+Map<int, TransactionMatch> matchTransactions(
+  Iterable<MatchCandidate> transactions, {
+  Map<int, int> ownDuplicates = const {},
+}) {
+  final ids = {for (final transaction in transactions) transaction.id};
+  final merged = {
+    for (final MapEntry(key: id, value: kept) in ownDuplicates.entries)
+      // The kept message can disappear when a newer parser rejects it.
+      if (kept != id && ids.contains(kept)) id: kept,
+  };
+  final separate = {
+    for (final MapEntry(key: id, value: kept) in ownDuplicates.entries)
+      if (kept == id) id,
+  };
+  final kept = merged.values.toSet();
+  final sorted = transactions.where((t) => !merged.containsKey(t.id)).toList()
     ..sort((a, b) {
       final byTime = a.receivedAt.compareTo(b.receivedAt);
       return byTime != 0 ? byTime : a.id.compareTo(b.id);
@@ -91,9 +108,23 @@ Map<int, TransactionMatch> matchTransactions(Iterable<MatchCandidate> transactio
   final matches = <int, TransactionMatch>{};
   for (final group in byAmount.values) {
     if (group.length < 2) continue;
-    final unique = _removeDuplicates(group, matches);
+    final unique = [
+      ...group.where((t) => separate.contains(t.id)),
+      ..._removeDuplicates(group.where((t) => !separate.contains(t.id)).toList(), matches, kept),
+    ];
     _matchTransfers(unique, matches);
     _matchRefunds(unique, matches);
+  }
+  for (final id in merged.keys) {
+    // The kept one can itself repeat another message.
+    var target = merged[id]!;
+    final visited = {id};
+    while (visited.add(target)) {
+      final next = merged[target] ?? matches[target]?.duplicateOf;
+      if (next == null) break;
+      target = next;
+    }
+    if (target != id) matches[id] = TransactionMatch(duplicateOf: target);
   }
   return matches;
 }
@@ -119,6 +150,7 @@ bool _accountConflict(MatchCandidate a, MatchCandidate b) =>
 List<MatchCandidate> _removeDuplicates(
   List<MatchCandidate> group,
   Map<int, TransactionMatch> matches,
+  Set<int> keptByOwner,
 ) {
   final clusters = <List<MatchCandidate>>[];
   for (final transaction in group) {
@@ -135,8 +167,9 @@ List<MatchCandidate> _removeDuplicates(
   return [
     for (final cluster in clusters)
       () {
-        // Keep the message with the most detail, or the earliest when they are equal.
-        final kept = cluster.reduce((a, b) => _detail(b) > _detail(a) ? b : a);
+        // Keep the owner's choice, then the message with the most detail, then the earliest.
+        int rank(MatchCandidate t) => _detail(t) + (keptByOwner.contains(t.id) ? 100 : 0);
+        final kept = cluster.reduce((a, b) => rank(b) > rank(a) ? b : a);
         for (final other in cluster) {
           if (other != kept) matches[other.id] = TransactionMatch(duplicateOf: kept.id);
         }
