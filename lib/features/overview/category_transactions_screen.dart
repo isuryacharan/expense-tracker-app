@@ -8,7 +8,7 @@ import '../transactions/transaction_list_controller.dart';
 import '../transactions/transaction_rows.dart';
 import 'spending_summary.dart';
 
-/// The payments and refunds behind one category's total for a month.
+/// The payments and refunds behind one category's total for a month, in the chosen account.
 class CategoryTransactionsScreen extends StatelessWidget {
   const CategoryTransactionsScreen({
     super.key,
@@ -32,7 +32,7 @@ class CategoryTransactionsScreen extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final summary = summariseMonths(
-        controller.transactions ?? const [],
+        controller.filteredTransactions,
         controller.categoryOf,
       )[month];
       final transactions = summary?.transactions[category] ?? const [];

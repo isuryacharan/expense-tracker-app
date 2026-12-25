@@ -49,8 +49,8 @@ class _MadeUpReader implements SmsReader {
           receivedAt: now.subtract(Duration(hours: i)),
           body: i % 3 == 0
               ? 'Your parcel $i is out for delivery today. Thank you for shopping with DEMO.'
-              : 'Rs ${100 + i}.00 debited from A/c XX1234 to ${pick(_first)} ${pick(_second)} '
-                    '${pick(_third)}. UPI Ref ${600000000000 + i}. Avl bal Rs 12,345.00',
+              : 'Rs ${100 + i}.00 debited from A/c ${i % 4 == 0 ? 'XX5678' : 'XX1234'} to ${pick(_first)} ${pick(_second)} '
+                    '${pick(_third)}. UPI Ref ${600000000000 + i}.${i > 40 ? ' Avl bal Rs 12,345.00' : ''}',
         ),
     ];
   }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/app_database.dart';
 import '../../parsing/categorise.dart';
 import '../../sms/sms_reader.dart';
+import '../accounts/account_filter_bar.dart';
 import '../transactions/category_picker.dart';
 import '../transactions/transaction_format.dart';
 import '../transactions/transaction_list_controller.dart';
@@ -37,7 +38,10 @@ class _OverviewScreenState extends State<OverviewScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Overview')),
-    body: TransactionsBody(controller: widget.controller, builder: _buildContent),
+    body: TransactionsBody(
+      controller: widget.controller,
+      builder: (context, _) => _buildContent(context, widget.controller.filteredTransactions),
+    ),
   );
 
   Widget _buildContent(BuildContext context, List<SavedTransaction> transactions) {
@@ -56,6 +60,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
+        AccountFilterBar(controller: widget.controller),
         _MonthSwitcher(
           month: month,
           onPrevious: month.isAfter(oldest) ? () => _choose(_addMonths(month, -1)) : null,

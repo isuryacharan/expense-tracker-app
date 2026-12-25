@@ -3,11 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import '../categories/category_suggester.dart';
 import '../data/app_database.dart';
 import '../sms/sms_reader.dart';
+import 'accounts/accounts_screen.dart';
 import 'overview/overview_screen.dart';
 import 'transactions/transaction_list_controller.dart';
 import 'transactions/transaction_list_screen.dart';
 
-/// The two tabs. Both show the same transactions, so they share a controller.
+/// The three tabs. All show the same transactions, so they share a controller.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -54,6 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
           database: widget.database,
           controller: _controller,
         ),
+        AccountsScreen(reader: widget.reader, database: widget.database, controller: _controller),
       ],
     ),
     bottomNavigationBar: NavigationBar(
@@ -62,6 +64,7 @@ class _HomeScreenState extends State<HomeScreen> {
       destinations: const [
         NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Overview'),
         NavigationDestination(icon: Icon(Icons.list), label: 'Transactions'),
+        NavigationDestination(icon: Icon(Icons.account_balance), label: 'Accounts'),
       ],
     ),
   );

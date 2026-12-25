@@ -120,7 +120,11 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           _buildCategory(),
           _Field('Type', transaction.kindLabel),
           _Field('Date', formatDate(transaction.occurredAt)),
-          _Field('Account', transaction.account == null ? null : '•• ${transaction.account}'),
+          _Field(
+            'Account',
+            widget.controller.accountOf(transaction)?.label ??
+                (transaction.account == null ? null : '•• ${transaction.account}'),
+          ),
           _Field('Reference', transaction.reference),
           _Field('Source', switch (transaction.source) {
             TransactionSource.sms => 'SMS from ${transaction.sender}',

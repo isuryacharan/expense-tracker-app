@@ -6,12 +6,18 @@ import '../../categories/category_model.dart';
 import '../../categories/category_suggester.dart';
 import '../../data/app_database.dart';
 import '../../data/sms_importer.dart';
+import '../../parsing/accounts.dart';
 import '../../parsing/categorise.dart';
+import '../../parsing/parse_transaction.dart';
 import '../../parsing/transaction_sms.dart';
 import '../../sms/sms_message.dart';
 import '../../sms/sms_reader.dart';
+import '../accounts/account_events.dart';
 import 'category_picker.dart';
 import 'transaction_format.dart';
+
+/// The filter for cash entries, which have no account.
+const cashFilter = 'cash';
 
 enum SuggesterState { loading, ready, unavailable }
 
@@ -36,7 +42,26 @@ class TransactionListController extends ChangeNotifier {
     : _importer = SmsImporter(_reader, _database) {
     _saved = _database.watchTransactions().listen((rows) {
       transactions = rows;
+      _updateAccounts();
       _update();
+    });
+    _duplicates = _database.watchDuplicates().listen((rows) {
+      if (rows.isEmpty && _duplicateRows.isEmpty) return;
+      _duplicateRows = rows;
+      _updateAccounts();
+      notifyListeners();
+    });
+    _balances = _database.watchBalanceReports().listen((rows) {
+      if (rows.isEmpty && _balanceRows.isEmpty) return;
+      _balanceRows = rows;
+      _updateAccounts();
+      notifyListeners();
+    });
+    _accountSettings = _database.watchAccountChoices().listen((choices) {
+      if (choices.isEmpty && _accountChoices.isEmpty) return;
+      _accountChoices = choices;
+      _updateAccounts();
+      notifyListeners();
     });
     _choices = _database.watchMerchantCategories().listen((choices) {
       _merchantChoices = choices;
@@ -53,6 +78,13 @@ class TransactionListController extends ChangeNotifier {
   late final StreamSubscription<List<SavedTransaction>> _saved;
   late final StreamSubscription<Map<String, Category>> _choices;
   late final StreamSubscription<SmsMessage> _incoming;
+  late final StreamSubscription<List<SavedTransaction>> _duplicates;
+  late final StreamSubscription<List<BalanceReport>> _balances;
+  late final StreamSubscription<Map<String, AccountChoices>> _accountSettings;
+  List<SavedTransaction> _duplicateRows = const [];
+  List<BalanceReport> _balanceRows = const [];
+  Map<String, AccountChoices> _accountChoices = const {};
+  Map<int, String> _accountKeys = const {};
   Map<String, Category>? _merchantChoices;
   Map<int, Category> _categories = const {};
   Set<int> _suggestedIds = const {};
@@ -67,11 +99,73 @@ class TransactionListController extends ChangeNotifier {
   /// Null until the database has answered.
   List<SavedTransaction>? transactions;
 
+  /// Sorted by name, including hidden ones.
+  List<Account> accounts = const [];
+
+  /// Keys and names to filter by: the accounts that aren't hidden and have transactions, then cash.
+  List<(String, String)> accountFilters = const [];
+
+  /// A key from [accountFilters], or null for everything.
+  String? accountFilter;
+
+  /// The transactions that match [accountFilter].
+  List<SavedTransaction> filteredTransactions = const [];
+
   SuggesterState suggesterState = SuggesterState.loading;
   SuggestionAccuracy? suggestionAccuracy;
 
   /// The ones without a suggestion first, then the most frequent merchants.
   List<UnsortedGroup> toSort = const [];
+
+  Account? accountOf(SavedTransaction transaction) {
+    final key = _accountKeys[transaction.id];
+    return key == null ? null : accounts.where((account) => account.key == key).firstOrNull;
+  }
+
+  List<SavedTransaction> transactionsOf(String accountKey) => [
+    for (final t in transactions ?? const <SavedTransaction>[])
+      if (_accountKeys[t.id] == accountKey) t,
+  ];
+
+  void filterByAccount(String? key) {
+    accountFilter = key;
+    _filter();
+    notifyListeners();
+  }
+
+  void _filter() {
+    final transactions = this.transactions ?? const <SavedTransaction>[];
+    filteredTransactions = switch (accountFilter) {
+      null => transactions,
+      cashFilter => [
+        for (final t in transactions)
+          if (t.isCashEntry) t,
+      ],
+      final key => transactionsOf(key),
+    };
+  }
+
+  void _updateAccounts() {
+    final transactions = this.transactions;
+    if (transactions == null) return;
+    final found = findAccounts(
+      accountEvents(transactions, _duplicateRows, _balanceRows),
+      _accountChoices,
+    );
+    accounts = found.accounts;
+    _accountKeys = found.keyOfTransaction;
+    final used = {for (final t in transactions) ?_accountKeys[t.id]};
+    accountFilters = [
+      for (final account in accounts)
+        if (!account.isHidden && used.contains(account.key)) (account.key, account.label),
+      if (transactions.any((t) => t.isCashEntry)) (cashFilter, 'Cash'),
+    ];
+    // The bar that could change the filter goes away with the second choice.
+    if (accountFilters.length < 2 || !accountFilters.any((option) => option.$1 == accountFilter)) {
+      accountFilter = null;
+    }
+    _filter();
+  }
 
   Category? categoryOf(SavedTransaction transaction) => _categories[transaction.id];
 
@@ -222,7 +316,10 @@ class TransactionListController extends ChangeNotifier {
 
   /// Android tells us about a message before the SMS app has saved it, so wait for the inbox copy.
   Future<void> _importIncoming(SmsMessage sms) async {
-    if (!isLikelyTransactionSms(sms.sender, sms.body)) return;
+    if (!isLikelyTransactionSms(sms.sender, sms.body) &&
+        parseBalance(sender: sms.sender, body: sms.body) == null) {
+      return;
+    }
     for (final milliseconds in const [300, 700, 1500, 3000]) {
       await Future<void>.delayed(Duration(milliseconds: milliseconds));
       if (_disposed) return;
@@ -242,6 +339,9 @@ class TransactionListController extends ChangeNotifier {
     unawaited(_saved.cancel());
     unawaited(_choices.cancel());
     unawaited(_incoming.cancel());
+    unawaited(_duplicates.cancel());
+    unawaited(_balances.cancel());
+    unawaited(_accountSettings.cancel());
     super.dispose();
   }
 }

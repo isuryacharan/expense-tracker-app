@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/app_database.dart';
 import '../../sms/sms_reader.dart';
+import '../accounts/account_filter_bar.dart';
 import 'cash_entry_screen.dart';
 import 'to_sort_screen.dart';
 import 'transaction_list_controller.dart';
@@ -46,11 +47,21 @@ class TransactionListScreen extends StatelessWidget {
     ),
     body: TransactionsBody(
       controller: controller,
-      builder: (context, transactions) => TransactionRows(
-        transactions: transactions,
-        reader: reader,
-        database: database,
-        controller: controller,
+      builder: (context, _) => Column(
+        children: [
+          AccountFilterBar(
+            controller: controller,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          ),
+          Expanded(
+            child: TransactionRows(
+              transactions: controller.filteredTransactions,
+              reader: reader,
+              database: database,
+              controller: controller,
+            ),
+          ),
+        ],
       ),
     ),
   );

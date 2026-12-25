@@ -62,6 +62,98 @@ void main() {
   /// Newest first by distance from the top of the screen.
   double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
 
+  group('accounts', () {
+    setUp(() {
+      reader.inbox = [
+        fakeSms(0, 'Rs 40.00 debited from A/c XX1234 to DEMO TEA'),
+        fakeSms(1, 'Rs 60.00 debited from A/c XX1234 to DEMO SHOP. Avl Bal Rs 1,000.00'),
+        fakeSms(2, 'Rs 500 spent on Card XX9876 at DEMO MART. Avl Lmt Rs 7,500'),
+      ];
+    });
+
+    Future<void> chooseOption(WidgetTester tester, String option) async {
+      await tester.tap(find.byTooltip('Account options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('show balances, and what is owed once the limit is entered', (tester) async {
+      await openApp(tester);
+      await openTab(tester, 'Accounts');
+      expect(find.text('Savings accounts'), findsOneWidget);
+      expect(find.text('Credit cards'), findsOneWidget);
+      expect(find.text('₹960.00'), findsOneWidget);
+      expect(find.text('Estimated · last reported 5 Jan 2026'), findsOneWidget);
+      expect(find.text('₹7,500.00'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ListTile, 'DEMOBK •• 9876'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enter total limit'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'abc');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter an amount, such as 100000'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), '10000');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('About ₹2,500.00 owed'), findsOneWidget);
+    });
+
+    testWidgets('can be renamed, retyped, hidden and merged', (tester) async {
+      await openApp(tester);
+      await openTab(tester, 'Accounts');
+      await tester.tap(find.widgetWithText(ListTile, 'DEMOBK •• 9876'));
+      await tester.pumpAndSettle();
+      await chooseOption(tester, 'Rename');
+      await tester.enterText(find.byType(TextField), 'My card');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'My card'), findsOneWidget);
+
+      await chooseOption(tester, 'Change type');
+      await tester.tap(find.text('Wallet'));
+      await tester.pumpAndSettle();
+      await chooseOption(tester, 'Hide');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Credit cards'), findsNothing);
+      await tester.tap(find.text('Hidden (1)'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('My card'));
+      await tester.pumpAndSettle();
+      await chooseOption(tester, 'Merge into…');
+      await tester.tap(find.widgetWithText(ListTile, 'DEMOBK •• 1234').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Hidden (1)'), findsNothing);
+      await tester.tap(find.text('DEMOBK •• 1234'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes My card'), findsOneWidget);
+      expect(find.text('−₹500.00'), findsOneWidget);
+      await tester.tap(find.text('Separate'));
+      await tester.pumpAndSettle();
+      expect(find.text('Includes My card'), findsNothing);
+    });
+
+    testWidgets('filter both other tabs', (tester) async {
+      await openApp(tester);
+      expect(find.widgetWithText(ChoiceChip, 'Cash'), findsNothing);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'DEMOBK •• 9876'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO MART'), findsOneWidget);
+      expect(find.text('DEMO TEA'), findsNothing);
+
+      await openTab(tester, 'Overview');
+      final chip = tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'DEMOBK •• 9876'));
+      expect(chip.selected, isTrue);
+      await tester.tap(find.widgetWithText(ChoiceChip, 'All accounts'));
+      await openTab(tester, 'Transactions');
+      expect(find.text('DEMO TEA'), findsOneWidget);
+    });
+  });
+
   group('permission', () {
     testWidgets('explains why, then shows messages once granted', (tester) async {
       reader
@@ -217,7 +309,7 @@ void main() {
       expect(find.byType(ListTile), findsOneWidget);
       await tester.tap(find.text('DEMO SHOP'));
       await tester.pumpAndSettle();
-      expect(find.text('•• 9876'), findsOneWidget);
+      expect(find.text('DEMOBK •• 9876'), findsOneWidget);
       expect(find.text(body), findsOneWidget);
       expect(find.textContaining('AD-OTHER-S'), findsOneWidget);
     });
