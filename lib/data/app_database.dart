@@ -2,6 +2,7 @@ import 'dart:isolate';
 
 import 'package:drift/drift.dart';
 
+import '../parsing/accounts.dart';
 import '../parsing/categorise.dart';
 import '../parsing/match_transactions.dart';
 import '../parsing/parsed_transaction.dart';
@@ -34,6 +35,12 @@ class Transactions extends Table {
   DateTimeColumn get receivedAt => dateTime()();
   TextColumn get template => text().nullable()();
 
+  // Together with [account], these are an AccountDetails.
+  TextColumn get bank => text().nullable()();
+  TextColumn get accountType => textEnum<AccountType>().nullable()();
+  TextColumn get linkedCard => text().nullable()();
+  IntColumn get balanceMinor => integer().nullable()();
+
   /// What the owner chose for this transaction only.
   TextColumn get ownCategory => textEnum<Category>().nullable()();
 
@@ -61,6 +68,35 @@ class MerchantCategories extends Table {
   Set<Column<Object>> get primaryKey => {merchant};
 }
 
+/// Messages that report a balance without a transaction.
+class BalanceReports extends Table {
+  TextColumn get smsId => text()();
+  DateTimeColumn get receivedAt => dateTime()();
+  TextColumn get bank => text().nullable()();
+  TextColumn get account => text().nullable()();
+  TextColumn get accountType => textEnum<AccountType>().nullable()();
+  TextColumn get linkedCard => text().nullable()();
+  IntColumn get balanceMinor => integer()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {smsId, receivedAt};
+}
+
+/// What the owner decided about an account. The columns are explained in AccountChoices.
+@DataClassName('AccountSettingsRow')
+class AccountSettings extends Table {
+  /// From findAccounts.
+  TextColumn get accountKey => text()();
+  TextColumn get name => text().nullable()();
+  TextColumn get type => textEnum<AccountType>().nullable()();
+  TextColumn get mergedInto => text().nullable()();
+  BoolColumn get isHidden => boolean().withDefault(const Constant(false))();
+  IntColumn get creditLimitMinor => integer().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {accountKey};
+}
+
 /// A single row that remembers how far the inbox has been imported.
 class ImportStates extends Table {
   IntColumn get id => integer().withDefault(const Constant(0))();
@@ -71,12 +107,14 @@ class ImportStates extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Transactions, MerchantCategories, ImportStates])
+@DriftDatabase(
+  tables: [Transactions, MerchantCategories, BalanceReports, AccountSettings, ImportStates],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -85,6 +123,14 @@ class AppDatabase extends _$AppDatabase {
         await migrator.addColumn(transactions, transactions.ownCategory);
         await migrator.addColumn(transactions, transactions.wordingCategory);
         await migrator.createTable(merchantCategories);
+      }
+      if (from < 3) {
+        await migrator.addColumn(transactions, transactions.bank);
+        await migrator.addColumn(transactions, transactions.accountType);
+        await migrator.addColumn(transactions, transactions.linkedCard);
+        await migrator.addColumn(transactions, transactions.balanceMinor);
+        await migrator.createTable(balanceReports);
+        await migrator.createTable(accountSettings);
       }
     }),
   );
@@ -99,6 +145,30 @@ class AppDatabase extends _$AppDatabase {
               (t) => OrderingTerm.desc(t.id),
             ]))
           .watch();
+
+  /// Can hold the balance that the first message left out.
+  Stream<List<SavedTransaction>> watchDuplicates() =>
+      (select(transactions)..where((t) => t.duplicateOf.isNotNull())).watch();
+
+  Stream<List<BalanceReport>> watchBalanceReports() => select(balanceReports).watch();
+
+  Stream<Map<String, AccountChoices>> watchAccountChoices() => select(accountSettings).watch().map(
+    (rows) => {
+      for (final row in rows)
+        row.accountKey: AccountChoices(
+          name: row.name,
+          type: row.type,
+          mergedInto: row.mergedInto,
+          isHidden: row.isHidden,
+          creditLimitMinor: row.creditLimitMinor,
+        ),
+    },
+  );
+
+  /// Changes only what [settings] contains.
+  Future<void> saveAccountSettings(String accountKey, AccountSettingsCompanion settings) =>
+      into(accountSettings)
+          .insertOnConflictUpdate(settings.copyWith(accountKey: Value(accountKey)));
 
   Future<SavedTransaction?> transactionById(int id) =>
       (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
@@ -206,6 +276,13 @@ class AppDatabase extends _$AppDatabase {
       );
     }
   });
+
+  /// [replaceAll] forgets the ones that an older parser saved.
+  Future<void> saveBalanceReports(List<BalanceReportsCompanion> rows, {required bool replaceAll}) =>
+      transaction(() async {
+        if (replaceAll) await delete(balanceReports).go();
+        await batch((batch) => batch.insertAllOnConflictUpdate(balanceReports, rows));
+      });
 
   /// Works out duplicates, refunds and self-transfers for everything saved so far. Cash entries
   /// are left out, because an equal amount in an SMS is a different transaction.

@@ -22,6 +22,10 @@ bool isLikelyTransactionSms(String sender, String body) {
   return hasReference || _financeWord.hasMatch(text) || _financeSender.hasMatch(sender);
 }
 
+/// Whether a message could tell the balance of the owner's account.
+bool canReportBalance(String sender, String body) =>
+    !isOtpSms(body) && !_isPersonalSender(sender) && !_promo.hasMatch(body);
+
 /// True for messages that carry a one-time code. These must never be stored.
 bool isOtpSms(String body) {
   if (_codeFirst.hasMatch(body)) return true;

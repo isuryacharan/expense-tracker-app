@@ -9,7 +9,11 @@ import '../sms/sms_message.dart';
 import '../sms/sms_reader.dart';
 import 'app_database.dart';
 
-typedef _Parsed = (List<TransactionsCompanion> rows, List<(String, DateTime)> notTransactions);
+typedef _Parsed = ({
+  List<TransactionsCompanion> rows,
+  List<(String, DateTime)> notTransactions,
+  List<BalanceReportsCompanion> balances,
+});
 
 /// Copies transactions from the SMS inbox into the database.
 class SmsImporter {
@@ -52,8 +56,12 @@ class SmsImporter {
 
     // One transaction, so the app updates its screens once instead of after every batch.
     await _database.transaction(() async {
-      for (final (rows, notTransactions) in parsed) {
+      for (final (:rows, :notTransactions, balances: _) in parsed) {
         await _database.saveSmsTransactions(rows, notTransactions: notTransactions);
+      }
+      final balances = [for (final batch in parsed) ...batch.balances];
+      if (balances.isNotEmpty || since == null) {
+        await _database.saveBalanceReports(balances, replaceAll: since == null);
       }
       await _database.updateMatches();
       var importedUpTo = newest ?? state?.importedUpTo;
@@ -72,6 +80,7 @@ class SmsImporter {
   static _Parsed _parse(List<SmsMessage> messages) {
     final rows = <TransactionsCompanion>[];
     final notTransactions = <(String, DateTime)>[];
+    final balances = <BalanceReportsCompanion>[];
     for (final sms in messages) {
       final parsed = parseTransaction(
         sender: sms.sender,
@@ -80,6 +89,20 @@ class SmsImporter {
       );
       if (parsed == null) {
         notTransactions.add((sms.id!, sms.receivedAt));
+        final report = parseBalance(sender: sms.sender, body: sms.body);
+        if (report != null) {
+          balances.add(
+            BalanceReportsCompanion.insert(
+              smsId: sms.id!,
+              receivedAt: sms.receivedAt,
+              bank: Value(report.bank),
+              account: Value(report.number),
+              accountType: Value(report.type),
+              linkedCard: Value(report.linkedCard),
+              balanceMinor: report.balanceMinor!,
+            ),
+          );
+        }
         continue;
       }
       rows.add(
@@ -90,6 +113,10 @@ class SmsImporter {
           kind: parsed.kind,
           merchant: Value(parsed.merchant),
           account: Value(parsed.account),
+          bank: Value(parsed.accountDetails.bank),
+          accountType: Value(parsed.accountDetails.type),
+          linkedCard: Value(parsed.accountDetails.linkedCard),
+          balanceMinor: Value(parsed.accountDetails.balanceMinor),
           reference: Value(parsed.reference),
           occurredAt: parsed.occurredAt,
           needsReview: parsed.needsReview,
@@ -102,6 +129,6 @@ class SmsImporter {
         ),
       );
     }
-    return (rows, notTransactions);
+    return (rows: rows, notTransactions: notTransactions, balances: balances);
   }
 }

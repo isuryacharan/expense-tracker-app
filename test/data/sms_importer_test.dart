@@ -47,6 +47,22 @@ void main() {
     expect(sizes, [0, 700]);
   });
 
+  test('balance messages are saved and replaced by a new parser version', () async {
+    reader.inbox = [
+      fakeSms(0, 'Available balance in A/c XX1234 is Rs 900.00'),
+      fakeSms(1, 'Rs 60 debited from A/c XX1234'),
+    ];
+    await importer.import();
+    await importer.import();
+    expect((await database.watchBalanceReports().first).single.balanceMinor, 90000);
+    expect(await saved(), hasLength(1));
+
+    await database.saveImportState(importedUpTo: DateTime(2026), parserVersion: parserVersion - 1);
+    reader.inbox = [fakeSms(0, 'Hello')];
+    await importer.import();
+    expect(await database.watchBalanceReports().first, isEmpty);
+  });
+
   test('then reads only recent messages', () async {
     reader.inbox = [fakeDebit(0)];
     await importer.import();

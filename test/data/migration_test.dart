@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:expense_tracker/data/app_database.dart';
 import 'package:expense_tracker/data/encrypted_database.dart';
 import 'package:expense_tracker/data/sms_importer.dart';
@@ -16,7 +17,50 @@ CREATE TABLE "import_states" ("id" INTEGER NOT NULL DEFAULT 0, "imported_up_to" 
 PRAGMA user_version = 1;
 ''';
 
+/// What version 2 added.
+const _version2 = '''
+ALTER TABLE "transactions" ADD COLUMN "own_category" TEXT NULL;
+ALTER TABLE "transactions" ADD COLUMN "wording_category" TEXT NULL;
+CREATE TABLE "merchant_categories" ("merchant" TEXT NOT NULL, "category" TEXT NOT NULL, PRIMARY KEY ("merchant"));
+PRAGMA user_version = 2;
+''';
+
 void main() {
+  test('version 2 cash entries and category choices survive the upgrade', () async {
+    final folder = Directory.systemTemp.createTempSync('expense_tracker_test');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/test.db');
+    final key = createDatabaseKey();
+    sqlite3.open(file.path)
+      ..execute("PRAGMA key = '$key'")
+      ..execute(_version1)
+      ..execute(_version2)
+      ..execute(
+        'INSERT INTO transactions (id, amount_minor, currency, direction, kind, merchant, '
+        'occurred_at, needs_review, source, received_at, own_category) VALUES '
+        "(8, 4950, 'INR', 'debit', 'payment', 'Pens', 1767000000, 0, 'manual', 1767000000, "
+        "'education')",
+      )
+      ..execute("INSERT INTO merchant_categories VALUES ('demo', 'food')")
+      ..close();
+
+    final database = AppDatabase(encryptedExecutor(file, key));
+    addTearDown(database.close);
+    final sms = fakeSms(0, 'Rs 85.00 debited from A/c XX1234. Avl Bal Rs 900');
+    await SmsImporter(FakeSmsReader()..inbox = [sms], database).import();
+
+    final rows = await database.watchTransactions().first;
+    final cash = rows.singleWhere((t) => t.id == 8);
+    expect((cash.merchant, cash.amountMinor, cash.ownCategory), ('Pens', 4950, Category.education));
+    expect(await database.watchMerchantCategories().first, {'demo': Category.food});
+    expect(rows.singleWhere((t) => t.id != 8).balanceMinor, 90000);
+    await database.saveAccountSettings(
+      'DEMOBK|1234',
+      const AccountSettingsCompanion(isHidden: Value(true)),
+    );
+    expect((await database.watchAccountChoices().first)['DEMOBK|1234']!.isHidden, isTrue);
+  });
+
   test('version 1 data survives the upgrade in an encrypted file', () async {
     final folder = Directory.systemTemp.createTempSync('expense_tracker_test');
     addTearDown(() => folder.deleteSync(recursive: true));

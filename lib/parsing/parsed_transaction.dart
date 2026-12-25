@@ -14,6 +14,38 @@ enum TransactionKind {
   cashWithdrawal,
 }
 
+/// The names are stored in the database, so never rename or remove one without a migration.
+enum AccountType {
+  /// Includes current accounts, and debit cards, which pay from one.
+  savings('Savings account'),
+  creditCard('Credit card'),
+
+  /// Prepaid, including FASTag.
+  wallet('Wallet');
+
+  const AccountType(this.label);
+
+  final String label;
+}
+
+/// What one SMS says about the owner's account.
+class AccountDetails {
+  const AccountDetails({this.bank, this.number, this.type, this.linkedCard, this.balanceMinor});
+
+  /// The bank or app that holds the account.
+  final String? bank;
+
+  /// Last digits of the account, the card or a FASTag's vehicle.
+  final String? number;
+  final AccountType? type;
+
+  /// Last digits of the debit card that pays from this account, when the message names both.
+  final String? linkedCard;
+
+  /// Paise in the account after the message. For a credit card, the available limit.
+  final int? balanceMinor;
+}
+
 /// What one SMS says about a transaction. Details the message doesn't give are null.
 class ParsedTransaction {
   const ParsedTransaction({
@@ -22,7 +54,7 @@ class ParsedTransaction {
     required this.direction,
     required this.kind,
     required this.merchant,
-    required this.account,
+    required this.accountDetails,
     required this.reference,
     required this.occurredAt,
     required this.needsReview,
@@ -37,8 +69,8 @@ class ParsedTransaction {
   final TransactionKind kind;
   final String? merchant;
 
-  /// Last digits of the owner's account or card.
-  final String? account;
+  final AccountDetails accountDetails;
+  String? get account => accountDetails.number;
   final String? reference;
 
   /// Midnight when the message gives an earlier date, because the time isn't known.

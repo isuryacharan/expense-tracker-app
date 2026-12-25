@@ -1,8 +1,10 @@
+import 'banks.dart';
 import 'parsed_transaction.dart';
 import 'transaction_sms.dart';
 
-/// Raise this when parsing or categoryFromWording changes, so messages that were already imported are parsed again.
-const parserVersion = 3;
+/// Raise this when parsing or categoryFromWording changes, so messages that were already imported
+/// are parsed again.
+const parserVersion = 4;
 
 /// Extracts the transaction from an SMS, or returns null when it isn't a transaction message.
 ParsedTransaction? parseTransaction({
@@ -20,17 +22,27 @@ ParsedTransaction? parseTransaction({
   final kindFromText = _findKind(text);
   final (direction, directionIsClear) = _findDirection(text, kindFromText);
 
+  final kind = kindFromText ?? _kindFor(direction, text);
   return ParsedTransaction(
     amountMinor: amount.minor,
     currency: amount.currency,
     direction: direction,
-    kind: kindFromText ?? _kindFor(direction, text),
+    kind: kind,
     merchant: _findMerchant(text, direction),
-    account: _findAccount(text, direction),
+    accountDetails: _findAccountDetails(sender, text, direction, kind),
     reference: _reference.firstMatch(text)?.group(1)?.toUpperCase(),
     occurredAt: _findDate(text, receivedAt),
     needsReview: !directionIsClear || amounts.any((other) => other != amount),
   );
+}
+
+/// Reads a message that only reports a balance. Returns null for transactions and everything else.
+AccountDetails? parseBalance({required String sender, required String body}) {
+  if (!canReportBalance(sender, body) || isLikelyTransactionSms(sender, body)) return null;
+  final text = body.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final details = _findAccountDetails(sender, text, Direction.debit, null);
+  final isKnown = details.number != null || details.type == AccountType.wallet;
+  return isKnown && details.balanceMinor != null ? details : null;
 }
 
 RegExp _pattern(String source) => RegExp(source, caseSensitive: false);
@@ -211,26 +223,147 @@ String? _cleanName(String raw) {
   return name;
 }
 
-// Account and reference
+// Account
 
 final _accountNumber = _pattern(
-  r'(?:\ba/?c|\bacct?|\baccount|\bcard|\bending)\.?\s*(?:no\.?|number)?\s*(?:ending|linked)?\s*'
-  r'(?:with|in)?\s*[:-]?\s*[x*.\s-]*(\d{3,})\b',
+  r'(?:\b(?<account>a/?c|acct?|account)|\b(?<card>card)|\bending)\.?\s*(?:no\.?|number)?\s*'
+  r'(?:ending|linked)?\s*(?:with|in)?\s*[:-]?\s*[x*.\s-]*(?<digits>\d{3,})\b',
 );
 final _intoOwnAccount = _pattern(r'\b(?:to|in|into|your)\s+(?:[\w.]+\s+){0,3}$');
 
-String? _findAccount(String text, Direction direction) {
-  final matches = _accountNumber.allMatches(text).toList();
-  if (matches.isEmpty) return null;
+/// The number that follows belongs to the other person: "sent to A/c XX5678".
+final _intoOtherAccount = _pattern(
+  r'(?<!\b(?:debited|charged|linked) )\b(?:to|beneficiary|payee)\s+'
+  r'(?:(?!(?:from|your|via|using|by|with|on|at)\b)[\w.]+\s+){0,3}$',
+);
+final _fromOtherAccount = _pattern(
+  r'\b(?:from|by)\s+(?:(?!(?:to|your|in|into|on)\b)[\w.]+\s+){0,3}$',
+);
+final _debitCardBefore = _pattern(r'\bdebit\s*$');
+final _creditCardBefore = _pattern(r'\bcredit\s*$');
+final _walletWord = _pattern(r'\b(wallet|fastag)\b');
+final _fastag = _pattern(r'\bfastag\b');
+final _vehicle = _pattern(r'\b[a-z]{2}[\s-]?\d{1,2}[\s-]?[a-z]{1,3}[\s-]?(\d{4})\b');
+
+AccountDetails _findAccountDetails(
+  String sender,
+  String text,
+  Direction direction,
+  TransactionKind? kind,
+) {
+  final isUndone = kind == TransactionKind.refund || kind == TransactionKind.reversal;
+  final other = direction == Direction.debit ? _intoOtherAccount : _fromOtherAccount;
+  final matches = [
+    for (final match in _accountNumber.allMatches(text))
+      // "Txn from A/c XX1234 reversed" is a credit, but the account is still the owner's.
+      if (isUndone || !_follows(other, text, match)) match,
+  ];
+  final isTopUp =
+      direction == Direction.credit && kind == TransactionKind.transfer && _topUp.hasMatch(text);
+  if (_walletWord.hasMatch(text) && (matches.isEmpty || isTopUp)) {
+    final isFastag = _fastag.hasMatch(text);
+    return AccountDetails(
+      bank: isFastag ? 'FASTag' : _walletName(sender, text),
+      number: isFastag ? _vehicle.firstMatch(text)?.group(1) : null,
+      type: AccountType.wallet,
+      balanceMinor: _findBalance(text),
+    );
+  }
+
+  final senderBank = bankOfSender(sender);
+  final bank = senderBank == null || isPaymentApp(senderBank)
+      ? bankInText(text) ?? senderBank ?? unknownBankName(sender)
+      : senderBank;
+  if (matches.isEmpty) return AccountDetails(bank: bank);
+
   // "Transferred from A/c XX1111 to your A/c XX2222": for a credit, the second one is the owner's.
-  final match = direction == Direction.debit
+  var match = direction == Direction.debit
       ? matches.first
       : matches.firstWhere(
           (match) => _intoOwnAccount.hasMatch(text.substring(0, match.start)),
           orElse: () => matches.first,
         );
-  final digits = match.group(1)!;
+  final debitCard = matches
+      .where((match) => _follows(_debitCardBefore, text, match) && match.namedGroup('card') != null)
+      .firstOrNull;
+  // "Debit Card XX9876 linked to A/c XX1234": the money is in the account.
+  if (match == debitCard) {
+    match = matches.firstWhere((other) => other.namedGroup('account') != null, orElse: () => match);
+  }
+
+  final limit = _findLimit(text);
+  final balance = _findBalance(text);
+  final type = switch (match) {
+    _ when match == debitCard => AccountType.savings,
+    _ when match.namedGroup('account') != null => AccountType.savings,
+    _ when _follows(_creditCardBefore, text, match) => AccountType.creditCard,
+    _ when bank == 'SBI Card' || bank == 'OneCard' => AccountType.creditCard,
+    _ when limit != null => AccountType.creditCard,
+    // A plain "Card" with a balance pays from an account.
+    _ when balance != null => AccountType.savings,
+    _ => null,
+  };
+  return AccountDetails(
+    bank: bank,
+    number: _lastDigits(match),
+    type: type,
+    linkedCard: debitCard == null || debitCard == match ? null : _lastDigits(debitCard),
+    balanceMinor: type == AccountType.creditCard ? limit ?? balance : balance,
+  );
+}
+
+bool _follows(RegExp before, String text, RegExpMatch match) =>
+    before.hasMatch(text.substring(0, match.start));
+
+String _lastDigits(RegExpMatch match) {
+  final digits = match.namedGroup('digits')!;
   return digits.length > 4 ? digits.substring(digits.length - 4) : digits;
+}
+
+String _walletName(String sender, String text) {
+  final bank = bankInText(text) ?? bankOfSender(sender) ?? unknownBankName(sender);
+  return '$bank Wallet';
+}
+
+// Balance
+
+const _balanceAmount =
+    '(?:(?!\\b(?:debited|credited|paid|spent|sent)\\b)[^;!?]){0,45}?'
+    '(?<minus>-\\s*)?(?:(?:rs|inr|₹)\\s*[.:]?|:)\\s*(?<minus2>-\\s*)?(?<number>\\d[\\d,]*(?:\\.\\d{1,2})?)'
+    '(?!\\d|[-/]\\d)\\s*(?<owed>dr\\b)?';
+
+/// Balances that aren't what is in the account now.
+final _otherBalance = _pattern(
+  r'\b(min|minimum|insufficient|low|average|avg|monthly|quarterly|maintain|outstanding|loan|'
+  r'reward|points?|opening|previous)\W+(?:\w+\W+)?$',
+);
+final _availableBalance = _pattern(
+  '\\b(?:avl|avbl|avlb|avlbl|available|avail|aval|clear|clr)\\W{0,2}(?:a/?c )?(?:bal|balance|amt)\\b$_balanceAmount',
+);
+final _anyBalance = _pattern('\\b(?:bal|balance)\\b(?! transfer)$_balanceAmount');
+final _availableLimit = _pattern(
+  '\\b(?:avl|avbl|avlb|avlbl|available|avail|aval)\\W{0,2}(?:(?:credit|cr|card)\\W+)?(?:limit|lmt|lim)\\b$_balanceAmount',
+);
+
+/// Paise in the account, or null when the message doesn't say.
+int? _findBalance(String text) {
+  for (final pattern in [_availableBalance, _anyBalance]) {
+    for (final match in pattern.allMatches(text)) {
+      if (!_follows(_otherBalance, text, match)) return _signedMinor(match);
+    }
+  }
+  return null;
+}
+
+int? _findLimit(String text) {
+  final match = _availableLimit.firstMatch(text);
+  return match == null ? null : _signedMinor(match);
+}
+
+int? _signedMinor(RegExpMatch match) {
+  final minor = toMinor(match.namedGroup('number')!);
+  final isNegative = ['minus', 'minus2', 'owed'].any((name) => match.namedGroup(name) != null);
+  return minor == null || !isNegative ? minor : -minor;
 }
 
 final _reference = _pattern(

@@ -146,6 +146,42 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bankMeta = const VerificationMeta('bank');
+  @override
+  late final GeneratedColumn<String> bank = GeneratedColumn<String>(
+    'bank',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AccountType?, String> accountType =
+      GeneratedColumn<String>(
+        'account_type',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<AccountType?>($TransactionsTable.$converteraccountTypen);
+  static const VerificationMeta _linkedCardMeta = const VerificationMeta('linkedCard');
+  @override
+  late final GeneratedColumn<String> linkedCard = GeneratedColumn<String>(
+    'linked_card',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _balanceMinorMeta = const VerificationMeta('balanceMinor');
+  @override
+  late final GeneratedColumn<int> balanceMinor = GeneratedColumn<int>(
+    'balance_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   late final GeneratedColumnWithTypeConverter<Category?, String> ownCategory =
       GeneratedColumn<String>(
@@ -210,6 +246,10 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
     sender,
     receivedAt,
     template,
+    bank,
+    accountType,
+    linkedCard,
+    balanceMinor,
     ownCategory,
     wordingCategory,
     duplicateOf,
@@ -296,6 +336,21 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
       context.handle(
         _templateMeta,
         template.isAcceptableOrUnknown(data['template']!, _templateMeta),
+      );
+    }
+    if (data.containsKey('bank')) {
+      context.handle(_bankMeta, bank.isAcceptableOrUnknown(data['bank']!, _bankMeta));
+    }
+    if (data.containsKey('linked_card')) {
+      context.handle(
+        _linkedCardMeta,
+        linkedCard.isAcceptableOrUnknown(data['linked_card']!, _linkedCardMeta),
+      );
+    }
+    if (data.containsKey('balance_minor')) {
+      context.handle(
+        _balanceMinorMeta,
+        balanceMinor.isAcceptableOrUnknown(data['balance_minor']!, _balanceMinorMeta),
       );
     }
     if (data.containsKey('duplicate_of')) {
@@ -386,6 +441,21 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
         DriftSqlType.string,
         data['${effectivePrefix}template'],
       ),
+      bank: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}bank']),
+      accountType: $TransactionsTable.$converteraccountTypen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}account_type'],
+        ),
+      ),
+      linkedCard: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}linked_card'],
+      ),
+      balanceMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}balance_minor'],
+      ),
       ownCategory: $TransactionsTable.$converterownCategoryn.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
@@ -424,6 +494,10 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
       const EnumNameConverter<TransactionKind>(TransactionKind.values);
   static JsonTypeConverter2<TransactionSource, String, String> $convertersource =
       const EnumNameConverter<TransactionSource>(TransactionSource.values);
+  static JsonTypeConverter2<AccountType, String, String> $converteraccountType =
+      const EnumNameConverter<AccountType>(AccountType.values);
+  static JsonTypeConverter2<AccountType?, String?, String?> $converteraccountTypen =
+      JsonTypeConverter2.asNullable($converteraccountType);
   static JsonTypeConverter2<Category, String, String> $converterownCategory =
       const EnumNameConverter<Category>(Category.values);
   static JsonTypeConverter2<Category?, String?, String?> $converterownCategoryn =
@@ -455,6 +529,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
   final String? sender;
   final DateTime receivedAt;
   final String? template;
+  final String? bank;
+  final AccountType? accountType;
+  final String? linkedCard;
+  final int? balanceMinor;
 
   /// What the owner chose for this transaction only.
   final Category? ownCategory;
@@ -480,6 +558,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     this.sender,
     required this.receivedAt,
     this.template,
+    this.bank,
+    this.accountType,
+    this.linkedCard,
+    this.balanceMinor,
     this.ownCategory,
     this.wordingCategory,
     this.duplicateOf,
@@ -522,6 +604,20 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     if (!nullToAbsent || template != null) {
       map['template'] = Variable<String>(template);
     }
+    if (!nullToAbsent || bank != null) {
+      map['bank'] = Variable<String>(bank);
+    }
+    if (!nullToAbsent || accountType != null) {
+      map['account_type'] = Variable<String>(
+        $TransactionsTable.$converteraccountTypen.toSql(accountType),
+      );
+    }
+    if (!nullToAbsent || linkedCard != null) {
+      map['linked_card'] = Variable<String>(linkedCard);
+    }
+    if (!nullToAbsent || balanceMinor != null) {
+      map['balance_minor'] = Variable<int>(balanceMinor);
+    }
     if (!nullToAbsent || ownCategory != null) {
       map['own_category'] = Variable<String>(
         $TransactionsTable.$converterownCategoryn.toSql(ownCategory),
@@ -559,6 +655,12 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       sender: sender == null && nullToAbsent ? const Value.absent() : Value(sender),
       receivedAt: Value(receivedAt),
       template: template == null && nullToAbsent ? const Value.absent() : Value(template),
+      bank: bank == null && nullToAbsent ? const Value.absent() : Value(bank),
+      accountType: accountType == null && nullToAbsent ? const Value.absent() : Value(accountType),
+      linkedCard: linkedCard == null && nullToAbsent ? const Value.absent() : Value(linkedCard),
+      balanceMinor: balanceMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(balanceMinor),
       ownCategory: ownCategory == null && nullToAbsent ? const Value.absent() : Value(ownCategory),
       wordingCategory: wordingCategory == null && nullToAbsent
           ? const Value.absent()
@@ -591,6 +693,12 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       sender: serializer.fromJson<String?>(json['sender']),
       receivedAt: serializer.fromJson<DateTime>(json['receivedAt']),
       template: serializer.fromJson<String?>(json['template']),
+      bank: serializer.fromJson<String?>(json['bank']),
+      accountType: $TransactionsTable.$converteraccountTypen.fromJson(
+        serializer.fromJson<String?>(json['accountType']),
+      ),
+      linkedCard: serializer.fromJson<String?>(json['linkedCard']),
+      balanceMinor: serializer.fromJson<int?>(json['balanceMinor']),
       ownCategory: $TransactionsTable.$converterownCategoryn.fromJson(
         serializer.fromJson<String?>(json['ownCategory']),
       ),
@@ -623,6 +731,12 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       'sender': serializer.toJson<String?>(sender),
       'receivedAt': serializer.toJson<DateTime>(receivedAt),
       'template': serializer.toJson<String?>(template),
+      'bank': serializer.toJson<String?>(bank),
+      'accountType': serializer.toJson<String?>(
+        $TransactionsTable.$converteraccountTypen.toJson(accountType),
+      ),
+      'linkedCard': serializer.toJson<String?>(linkedCard),
+      'balanceMinor': serializer.toJson<int?>(balanceMinor),
       'ownCategory': serializer.toJson<String?>(
         $TransactionsTable.$converterownCategoryn.toJson(ownCategory),
       ),
@@ -651,6 +765,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     Value<String?> sender = const Value.absent(),
     DateTime? receivedAt,
     Value<String?> template = const Value.absent(),
+    Value<String?> bank = const Value.absent(),
+    Value<AccountType?> accountType = const Value.absent(),
+    Value<String?> linkedCard = const Value.absent(),
+    Value<int?> balanceMinor = const Value.absent(),
     Value<Category?> ownCategory = const Value.absent(),
     Value<Category?> wordingCategory = const Value.absent(),
     Value<int?> duplicateOf = const Value.absent(),
@@ -672,6 +790,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     sender: sender.present ? sender.value : this.sender,
     receivedAt: receivedAt ?? this.receivedAt,
     template: template.present ? template.value : this.template,
+    bank: bank.present ? bank.value : this.bank,
+    accountType: accountType.present ? accountType.value : this.accountType,
+    linkedCard: linkedCard.present ? linkedCard.value : this.linkedCard,
+    balanceMinor: balanceMinor.present ? balanceMinor.value : this.balanceMinor,
     ownCategory: ownCategory.present ? ownCategory.value : this.ownCategory,
     wordingCategory: wordingCategory.present ? wordingCategory.value : this.wordingCategory,
     duplicateOf: duplicateOf.present ? duplicateOf.value : this.duplicateOf,
@@ -695,6 +817,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       sender: data.sender.present ? data.sender.value : this.sender,
       receivedAt: data.receivedAt.present ? data.receivedAt.value : this.receivedAt,
       template: data.template.present ? data.template.value : this.template,
+      bank: data.bank.present ? data.bank.value : this.bank,
+      accountType: data.accountType.present ? data.accountType.value : this.accountType,
+      linkedCard: data.linkedCard.present ? data.linkedCard.value : this.linkedCard,
+      balanceMinor: data.balanceMinor.present ? data.balanceMinor.value : this.balanceMinor,
       ownCategory: data.ownCategory.present ? data.ownCategory.value : this.ownCategory,
       wordingCategory: data.wordingCategory.present
           ? data.wordingCategory.value
@@ -723,6 +849,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
           ..write('sender: $sender, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('template: $template, ')
+          ..write('bank: $bank, ')
+          ..write('accountType: $accountType, ')
+          ..write('linkedCard: $linkedCard, ')
+          ..write('balanceMinor: $balanceMinor, ')
           ..write('ownCategory: $ownCategory, ')
           ..write('wordingCategory: $wordingCategory, ')
           ..write('duplicateOf: $duplicateOf, ')
@@ -733,7 +863,7 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     amountMinor,
     currency,
@@ -749,12 +879,16 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     sender,
     receivedAt,
     template,
+    bank,
+    accountType,
+    linkedCard,
+    balanceMinor,
     ownCategory,
     wordingCategory,
     duplicateOf,
     relatedTo,
     isSelfTransfer,
-  );
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -774,6 +908,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
           other.sender == this.sender &&
           other.receivedAt == this.receivedAt &&
           other.template == this.template &&
+          other.bank == this.bank &&
+          other.accountType == this.accountType &&
+          other.linkedCard == this.linkedCard &&
+          other.balanceMinor == this.balanceMinor &&
           other.ownCategory == this.ownCategory &&
           other.wordingCategory == this.wordingCategory &&
           other.duplicateOf == this.duplicateOf &&
@@ -797,6 +935,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
   final Value<String?> sender;
   final Value<DateTime> receivedAt;
   final Value<String?> template;
+  final Value<String?> bank;
+  final Value<AccountType?> accountType;
+  final Value<String?> linkedCard;
+  final Value<int?> balanceMinor;
   final Value<Category?> ownCategory;
   final Value<Category?> wordingCategory;
   final Value<int?> duplicateOf;
@@ -818,6 +960,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     this.sender = const Value.absent(),
     this.receivedAt = const Value.absent(),
     this.template = const Value.absent(),
+    this.bank = const Value.absent(),
+    this.accountType = const Value.absent(),
+    this.linkedCard = const Value.absent(),
+    this.balanceMinor = const Value.absent(),
     this.ownCategory = const Value.absent(),
     this.wordingCategory = const Value.absent(),
     this.duplicateOf = const Value.absent(),
@@ -840,6 +986,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     this.sender = const Value.absent(),
     required DateTime receivedAt,
     this.template = const Value.absent(),
+    this.bank = const Value.absent(),
+    this.accountType = const Value.absent(),
+    this.linkedCard = const Value.absent(),
+    this.balanceMinor = const Value.absent(),
     this.ownCategory = const Value.absent(),
     this.wordingCategory = const Value.absent(),
     this.duplicateOf = const Value.absent(),
@@ -869,6 +1019,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     Expression<String>? sender,
     Expression<DateTime>? receivedAt,
     Expression<String>? template,
+    Expression<String>? bank,
+    Expression<String>? accountType,
+    Expression<String>? linkedCard,
+    Expression<int>? balanceMinor,
     Expression<String>? ownCategory,
     Expression<String>? wordingCategory,
     Expression<int>? duplicateOf,
@@ -891,6 +1045,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
       if (sender != null) 'sender': sender,
       if (receivedAt != null) 'received_at': receivedAt,
       if (template != null) 'template': template,
+      if (bank != null) 'bank': bank,
+      if (accountType != null) 'account_type': accountType,
+      if (linkedCard != null) 'linked_card': linkedCard,
+      if (balanceMinor != null) 'balance_minor': balanceMinor,
       if (ownCategory != null) 'own_category': ownCategory,
       if (wordingCategory != null) 'wording_category': wordingCategory,
       if (duplicateOf != null) 'duplicate_of': duplicateOf,
@@ -915,6 +1073,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     Value<String?>? sender,
     Value<DateTime>? receivedAt,
     Value<String?>? template,
+    Value<String?>? bank,
+    Value<AccountType?>? accountType,
+    Value<String?>? linkedCard,
+    Value<int?>? balanceMinor,
     Value<Category?>? ownCategory,
     Value<Category?>? wordingCategory,
     Value<int?>? duplicateOf,
@@ -937,6 +1099,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
       sender: sender ?? this.sender,
       receivedAt: receivedAt ?? this.receivedAt,
       template: template ?? this.template,
+      bank: bank ?? this.bank,
+      accountType: accountType ?? this.accountType,
+      linkedCard: linkedCard ?? this.linkedCard,
+      balanceMinor: balanceMinor ?? this.balanceMinor,
       ownCategory: ownCategory ?? this.ownCategory,
       wordingCategory: wordingCategory ?? this.wordingCategory,
       duplicateOf: duplicateOf ?? this.duplicateOf,
@@ -995,6 +1161,20 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     if (template.present) {
       map['template'] = Variable<String>(template.value);
     }
+    if (bank.present) {
+      map['bank'] = Variable<String>(bank.value);
+    }
+    if (accountType.present) {
+      map['account_type'] = Variable<String>(
+        $TransactionsTable.$converteraccountTypen.toSql(accountType.value),
+      );
+    }
+    if (linkedCard.present) {
+      map['linked_card'] = Variable<String>(linkedCard.value);
+    }
+    if (balanceMinor.present) {
+      map['balance_minor'] = Variable<int>(balanceMinor.value);
+    }
     if (ownCategory.present) {
       map['own_category'] = Variable<String>(
         $TransactionsTable.$converterownCategoryn.toSql(ownCategory.value),
@@ -1035,6 +1215,10 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
           ..write('sender: $sender, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('template: $template, ')
+          ..write('bank: $bank, ')
+          ..write('accountType: $accountType, ')
+          ..write('linkedCard: $linkedCard, ')
+          ..write('balanceMinor: $balanceMinor, ')
           ..write('ownCategory: $ownCategory, ')
           ..write('wordingCategory: $wordingCategory, ')
           ..write('duplicateOf: $duplicateOf, ')
@@ -1248,6 +1432,836 @@ class MerchantCategoriesCompanion extends UpdateCompanion<MerchantCategory> {
     return (StringBuffer('MerchantCategoriesCompanion(')
           ..write('merchant: $merchant, ')
           ..write('category: $category, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $BalanceReportsTable extends BalanceReports
+    with TableInfo<$BalanceReportsTable, BalanceReport> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BalanceReportsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _smsIdMeta = const VerificationMeta('smsId');
+  @override
+  late final GeneratedColumn<String> smsId = GeneratedColumn<String>(
+    'sms_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _receivedAtMeta = const VerificationMeta('receivedAt');
+  @override
+  late final GeneratedColumn<DateTime> receivedAt = GeneratedColumn<DateTime>(
+    'received_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _bankMeta = const VerificationMeta('bank');
+  @override
+  late final GeneratedColumn<String> bank = GeneratedColumn<String>(
+    'bank',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _accountMeta = const VerificationMeta('account');
+  @override
+  late final GeneratedColumn<String> account = GeneratedColumn<String>(
+    'account',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AccountType?, String> accountType =
+      GeneratedColumn<String>(
+        'account_type',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<AccountType?>($BalanceReportsTable.$converteraccountTypen);
+  static const VerificationMeta _linkedCardMeta = const VerificationMeta('linkedCard');
+  @override
+  late final GeneratedColumn<String> linkedCard = GeneratedColumn<String>(
+    'linked_card',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _balanceMinorMeta = const VerificationMeta('balanceMinor');
+  @override
+  late final GeneratedColumn<int> balanceMinor = GeneratedColumn<int>(
+    'balance_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    smsId,
+    receivedAt,
+    bank,
+    account,
+    accountType,
+    linkedCard,
+    balanceMinor,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'balance_reports';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BalanceReport> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('sms_id')) {
+      context.handle(_smsIdMeta, smsId.isAcceptableOrUnknown(data['sms_id']!, _smsIdMeta));
+    } else if (isInserting) {
+      context.missing(_smsIdMeta);
+    }
+    if (data.containsKey('received_at')) {
+      context.handle(
+        _receivedAtMeta,
+        receivedAt.isAcceptableOrUnknown(data['received_at']!, _receivedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_receivedAtMeta);
+    }
+    if (data.containsKey('bank')) {
+      context.handle(_bankMeta, bank.isAcceptableOrUnknown(data['bank']!, _bankMeta));
+    }
+    if (data.containsKey('account')) {
+      context.handle(_accountMeta, account.isAcceptableOrUnknown(data['account']!, _accountMeta));
+    }
+    if (data.containsKey('linked_card')) {
+      context.handle(
+        _linkedCardMeta,
+        linkedCard.isAcceptableOrUnknown(data['linked_card']!, _linkedCardMeta),
+      );
+    }
+    if (data.containsKey('balance_minor')) {
+      context.handle(
+        _balanceMinorMeta,
+        balanceMinor.isAcceptableOrUnknown(data['balance_minor']!, _balanceMinorMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_balanceMinorMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {smsId, receivedAt};
+  @override
+  BalanceReport map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BalanceReport(
+      smsId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sms_id'],
+      )!,
+      receivedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}received_at'],
+      )!,
+      bank: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}bank']),
+      account: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account'],
+      ),
+      accountType: $BalanceReportsTable.$converteraccountTypen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}account_type'],
+        ),
+      ),
+      linkedCard: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}linked_card'],
+      ),
+      balanceMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}balance_minor'],
+      )!,
+    );
+  }
+
+  @override
+  $BalanceReportsTable createAlias(String alias) {
+    return $BalanceReportsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<AccountType, String, String> $converteraccountType =
+      const EnumNameConverter<AccountType>(AccountType.values);
+  static JsonTypeConverter2<AccountType?, String?, String?> $converteraccountTypen =
+      JsonTypeConverter2.asNullable($converteraccountType);
+}
+
+class BalanceReport extends DataClass implements Insertable<BalanceReport> {
+  final String smsId;
+  final DateTime receivedAt;
+  final String? bank;
+  final String? account;
+  final AccountType? accountType;
+  final String? linkedCard;
+  final int balanceMinor;
+  const BalanceReport({
+    required this.smsId,
+    required this.receivedAt,
+    this.bank,
+    this.account,
+    this.accountType,
+    this.linkedCard,
+    required this.balanceMinor,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['sms_id'] = Variable<String>(smsId);
+    map['received_at'] = Variable<DateTime>(receivedAt);
+    if (!nullToAbsent || bank != null) {
+      map['bank'] = Variable<String>(bank);
+    }
+    if (!nullToAbsent || account != null) {
+      map['account'] = Variable<String>(account);
+    }
+    if (!nullToAbsent || accountType != null) {
+      map['account_type'] = Variable<String>(
+        $BalanceReportsTable.$converteraccountTypen.toSql(accountType),
+      );
+    }
+    if (!nullToAbsent || linkedCard != null) {
+      map['linked_card'] = Variable<String>(linkedCard);
+    }
+    map['balance_minor'] = Variable<int>(balanceMinor);
+    return map;
+  }
+
+  BalanceReportsCompanion toCompanion(bool nullToAbsent) {
+    return BalanceReportsCompanion(
+      smsId: Value(smsId),
+      receivedAt: Value(receivedAt),
+      bank: bank == null && nullToAbsent ? const Value.absent() : Value(bank),
+      account: account == null && nullToAbsent ? const Value.absent() : Value(account),
+      accountType: accountType == null && nullToAbsent ? const Value.absent() : Value(accountType),
+      linkedCard: linkedCard == null && nullToAbsent ? const Value.absent() : Value(linkedCard),
+      balanceMinor: Value(balanceMinor),
+    );
+  }
+
+  factory BalanceReport.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BalanceReport(
+      smsId: serializer.fromJson<String>(json['smsId']),
+      receivedAt: serializer.fromJson<DateTime>(json['receivedAt']),
+      bank: serializer.fromJson<String?>(json['bank']),
+      account: serializer.fromJson<String?>(json['account']),
+      accountType: $BalanceReportsTable.$converteraccountTypen.fromJson(
+        serializer.fromJson<String?>(json['accountType']),
+      ),
+      linkedCard: serializer.fromJson<String?>(json['linkedCard']),
+      balanceMinor: serializer.fromJson<int>(json['balanceMinor']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'smsId': serializer.toJson<String>(smsId),
+      'receivedAt': serializer.toJson<DateTime>(receivedAt),
+      'bank': serializer.toJson<String?>(bank),
+      'account': serializer.toJson<String?>(account),
+      'accountType': serializer.toJson<String?>(
+        $BalanceReportsTable.$converteraccountTypen.toJson(accountType),
+      ),
+      'linkedCard': serializer.toJson<String?>(linkedCard),
+      'balanceMinor': serializer.toJson<int>(balanceMinor),
+    };
+  }
+
+  BalanceReport copyWith({
+    String? smsId,
+    DateTime? receivedAt,
+    Value<String?> bank = const Value.absent(),
+    Value<String?> account = const Value.absent(),
+    Value<AccountType?> accountType = const Value.absent(),
+    Value<String?> linkedCard = const Value.absent(),
+    int? balanceMinor,
+  }) => BalanceReport(
+    smsId: smsId ?? this.smsId,
+    receivedAt: receivedAt ?? this.receivedAt,
+    bank: bank.present ? bank.value : this.bank,
+    account: account.present ? account.value : this.account,
+    accountType: accountType.present ? accountType.value : this.accountType,
+    linkedCard: linkedCard.present ? linkedCard.value : this.linkedCard,
+    balanceMinor: balanceMinor ?? this.balanceMinor,
+  );
+  BalanceReport copyWithCompanion(BalanceReportsCompanion data) {
+    return BalanceReport(
+      smsId: data.smsId.present ? data.smsId.value : this.smsId,
+      receivedAt: data.receivedAt.present ? data.receivedAt.value : this.receivedAt,
+      bank: data.bank.present ? data.bank.value : this.bank,
+      account: data.account.present ? data.account.value : this.account,
+      accountType: data.accountType.present ? data.accountType.value : this.accountType,
+      linkedCard: data.linkedCard.present ? data.linkedCard.value : this.linkedCard,
+      balanceMinor: data.balanceMinor.present ? data.balanceMinor.value : this.balanceMinor,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BalanceReport(')
+          ..write('smsId: $smsId, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('bank: $bank, ')
+          ..write('account: $account, ')
+          ..write('accountType: $accountType, ')
+          ..write('linkedCard: $linkedCard, ')
+          ..write('balanceMinor: $balanceMinor')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(smsId, receivedAt, bank, account, accountType, linkedCard, balanceMinor);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BalanceReport &&
+          other.smsId == this.smsId &&
+          other.receivedAt == this.receivedAt &&
+          other.bank == this.bank &&
+          other.account == this.account &&
+          other.accountType == this.accountType &&
+          other.linkedCard == this.linkedCard &&
+          other.balanceMinor == this.balanceMinor);
+}
+
+class BalanceReportsCompanion extends UpdateCompanion<BalanceReport> {
+  final Value<String> smsId;
+  final Value<DateTime> receivedAt;
+  final Value<String?> bank;
+  final Value<String?> account;
+  final Value<AccountType?> accountType;
+  final Value<String?> linkedCard;
+  final Value<int> balanceMinor;
+  final Value<int> rowid;
+  const BalanceReportsCompanion({
+    this.smsId = const Value.absent(),
+    this.receivedAt = const Value.absent(),
+    this.bank = const Value.absent(),
+    this.account = const Value.absent(),
+    this.accountType = const Value.absent(),
+    this.linkedCard = const Value.absent(),
+    this.balanceMinor = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BalanceReportsCompanion.insert({
+    required String smsId,
+    required DateTime receivedAt,
+    this.bank = const Value.absent(),
+    this.account = const Value.absent(),
+    this.accountType = const Value.absent(),
+    this.linkedCard = const Value.absent(),
+    required int balanceMinor,
+    this.rowid = const Value.absent(),
+  }) : smsId = Value(smsId),
+       receivedAt = Value(receivedAt),
+       balanceMinor = Value(balanceMinor);
+  static Insertable<BalanceReport> custom({
+    Expression<String>? smsId,
+    Expression<DateTime>? receivedAt,
+    Expression<String>? bank,
+    Expression<String>? account,
+    Expression<String>? accountType,
+    Expression<String>? linkedCard,
+    Expression<int>? balanceMinor,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (smsId != null) 'sms_id': smsId,
+      if (receivedAt != null) 'received_at': receivedAt,
+      if (bank != null) 'bank': bank,
+      if (account != null) 'account': account,
+      if (accountType != null) 'account_type': accountType,
+      if (linkedCard != null) 'linked_card': linkedCard,
+      if (balanceMinor != null) 'balance_minor': balanceMinor,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BalanceReportsCompanion copyWith({
+    Value<String>? smsId,
+    Value<DateTime>? receivedAt,
+    Value<String?>? bank,
+    Value<String?>? account,
+    Value<AccountType?>? accountType,
+    Value<String?>? linkedCard,
+    Value<int>? balanceMinor,
+    Value<int>? rowid,
+  }) {
+    return BalanceReportsCompanion(
+      smsId: smsId ?? this.smsId,
+      receivedAt: receivedAt ?? this.receivedAt,
+      bank: bank ?? this.bank,
+      account: account ?? this.account,
+      accountType: accountType ?? this.accountType,
+      linkedCard: linkedCard ?? this.linkedCard,
+      balanceMinor: balanceMinor ?? this.balanceMinor,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (smsId.present) {
+      map['sms_id'] = Variable<String>(smsId.value);
+    }
+    if (receivedAt.present) {
+      map['received_at'] = Variable<DateTime>(receivedAt.value);
+    }
+    if (bank.present) {
+      map['bank'] = Variable<String>(bank.value);
+    }
+    if (account.present) {
+      map['account'] = Variable<String>(account.value);
+    }
+    if (accountType.present) {
+      map['account_type'] = Variable<String>(
+        $BalanceReportsTable.$converteraccountTypen.toSql(accountType.value),
+      );
+    }
+    if (linkedCard.present) {
+      map['linked_card'] = Variable<String>(linkedCard.value);
+    }
+    if (balanceMinor.present) {
+      map['balance_minor'] = Variable<int>(balanceMinor.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BalanceReportsCompanion(')
+          ..write('smsId: $smsId, ')
+          ..write('receivedAt: $receivedAt, ')
+          ..write('bank: $bank, ')
+          ..write('account: $account, ')
+          ..write('accountType: $accountType, ')
+          ..write('linkedCard: $linkedCard, ')
+          ..write('balanceMinor: $balanceMinor, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AccountSettingsTable extends AccountSettings
+    with TableInfo<$AccountSettingsTable, AccountSettingsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AccountSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _accountKeyMeta = const VerificationMeta('accountKey');
+  @override
+  late final GeneratedColumn<String> accountKey = GeneratedColumn<String>(
+    'account_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AccountType?, String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  ).withConverter<AccountType?>($AccountSettingsTable.$convertertypen);
+  static const VerificationMeta _mergedIntoMeta = const VerificationMeta('mergedInto');
+  @override
+  late final GeneratedColumn<String> mergedInto = GeneratedColumn<String>(
+    'merged_into',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _isHiddenMeta = const VerificationMeta('isHidden');
+  @override
+  late final GeneratedColumn<bool> isHidden = GeneratedColumn<bool>(
+    'is_hidden',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("is_hidden" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _creditLimitMinorMeta = const VerificationMeta('creditLimitMinor');
+  @override
+  late final GeneratedColumn<int> creditLimitMinor = GeneratedColumn<int>(
+    'credit_limit_minor',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    accountKey,
+    name,
+    type,
+    mergedInto,
+    isHidden,
+    creditLimitMinor,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'account_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AccountSettingsRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('account_key')) {
+      context.handle(
+        _accountKeyMeta,
+        accountKey.isAcceptableOrUnknown(data['account_key']!, _accountKeyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accountKeyMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(_nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    }
+    if (data.containsKey('merged_into')) {
+      context.handle(
+        _mergedIntoMeta,
+        mergedInto.isAcceptableOrUnknown(data['merged_into']!, _mergedIntoMeta),
+      );
+    }
+    if (data.containsKey('is_hidden')) {
+      context.handle(
+        _isHiddenMeta,
+        isHidden.isAcceptableOrUnknown(data['is_hidden']!, _isHiddenMeta),
+      );
+    }
+    if (data.containsKey('credit_limit_minor')) {
+      context.handle(
+        _creditLimitMinorMeta,
+        creditLimitMinor.isAcceptableOrUnknown(data['credit_limit_minor']!, _creditLimitMinorMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {accountKey};
+  @override
+  AccountSettingsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AccountSettingsRow(
+      accountKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}account_key'],
+      )!,
+      name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name']),
+      type: $AccountSettingsTable.$convertertypen.fromSql(
+        attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}type']),
+      ),
+      mergedInto: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merged_into'],
+      ),
+      isHidden: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_hidden'],
+      )!,
+      creditLimitMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}credit_limit_minor'],
+      ),
+    );
+  }
+
+  @override
+  $AccountSettingsTable createAlias(String alias) {
+    return $AccountSettingsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<AccountType, String, String> $convertertype =
+      const EnumNameConverter<AccountType>(AccountType.values);
+  static JsonTypeConverter2<AccountType?, String?, String?> $convertertypen =
+      JsonTypeConverter2.asNullable($convertertype);
+}
+
+class AccountSettingsRow extends DataClass implements Insertable<AccountSettingsRow> {
+  /// From findAccounts.
+  final String accountKey;
+  final String? name;
+  final AccountType? type;
+  final String? mergedInto;
+  final bool isHidden;
+  final int? creditLimitMinor;
+  const AccountSettingsRow({
+    required this.accountKey,
+    this.name,
+    this.type,
+    this.mergedInto,
+    required this.isHidden,
+    this.creditLimitMinor,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['account_key'] = Variable<String>(accountKey);
+    if (!nullToAbsent || name != null) {
+      map['name'] = Variable<String>(name);
+    }
+    if (!nullToAbsent || type != null) {
+      map['type'] = Variable<String>($AccountSettingsTable.$convertertypen.toSql(type));
+    }
+    if (!nullToAbsent || mergedInto != null) {
+      map['merged_into'] = Variable<String>(mergedInto);
+    }
+    map['is_hidden'] = Variable<bool>(isHidden);
+    if (!nullToAbsent || creditLimitMinor != null) {
+      map['credit_limit_minor'] = Variable<int>(creditLimitMinor);
+    }
+    return map;
+  }
+
+  AccountSettingsCompanion toCompanion(bool nullToAbsent) {
+    return AccountSettingsCompanion(
+      accountKey: Value(accountKey),
+      name: name == null && nullToAbsent ? const Value.absent() : Value(name),
+      type: type == null && nullToAbsent ? const Value.absent() : Value(type),
+      mergedInto: mergedInto == null && nullToAbsent ? const Value.absent() : Value(mergedInto),
+      isHidden: Value(isHidden),
+      creditLimitMinor: creditLimitMinor == null && nullToAbsent
+          ? const Value.absent()
+          : Value(creditLimitMinor),
+    );
+  }
+
+  factory AccountSettingsRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AccountSettingsRow(
+      accountKey: serializer.fromJson<String>(json['accountKey']),
+      name: serializer.fromJson<String?>(json['name']),
+      type: $AccountSettingsTable.$convertertypen.fromJson(
+        serializer.fromJson<String?>(json['type']),
+      ),
+      mergedInto: serializer.fromJson<String?>(json['mergedInto']),
+      isHidden: serializer.fromJson<bool>(json['isHidden']),
+      creditLimitMinor: serializer.fromJson<int?>(json['creditLimitMinor']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'accountKey': serializer.toJson<String>(accountKey),
+      'name': serializer.toJson<String?>(name),
+      'type': serializer.toJson<String?>($AccountSettingsTable.$convertertypen.toJson(type)),
+      'mergedInto': serializer.toJson<String?>(mergedInto),
+      'isHidden': serializer.toJson<bool>(isHidden),
+      'creditLimitMinor': serializer.toJson<int?>(creditLimitMinor),
+    };
+  }
+
+  AccountSettingsRow copyWith({
+    String? accountKey,
+    Value<String?> name = const Value.absent(),
+    Value<AccountType?> type = const Value.absent(),
+    Value<String?> mergedInto = const Value.absent(),
+    bool? isHidden,
+    Value<int?> creditLimitMinor = const Value.absent(),
+  }) => AccountSettingsRow(
+    accountKey: accountKey ?? this.accountKey,
+    name: name.present ? name.value : this.name,
+    type: type.present ? type.value : this.type,
+    mergedInto: mergedInto.present ? mergedInto.value : this.mergedInto,
+    isHidden: isHidden ?? this.isHidden,
+    creditLimitMinor: creditLimitMinor.present ? creditLimitMinor.value : this.creditLimitMinor,
+  );
+  AccountSettingsRow copyWithCompanion(AccountSettingsCompanion data) {
+    return AccountSettingsRow(
+      accountKey: data.accountKey.present ? data.accountKey.value : this.accountKey,
+      name: data.name.present ? data.name.value : this.name,
+      type: data.type.present ? data.type.value : this.type,
+      mergedInto: data.mergedInto.present ? data.mergedInto.value : this.mergedInto,
+      isHidden: data.isHidden.present ? data.isHidden.value : this.isHidden,
+      creditLimitMinor: data.creditLimitMinor.present
+          ? data.creditLimitMinor.value
+          : this.creditLimitMinor,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountSettingsRow(')
+          ..write('accountKey: $accountKey, ')
+          ..write('name: $name, ')
+          ..write('type: $type, ')
+          ..write('mergedInto: $mergedInto, ')
+          ..write('isHidden: $isHidden, ')
+          ..write('creditLimitMinor: $creditLimitMinor')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(accountKey, name, type, mergedInto, isHidden, creditLimitMinor);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AccountSettingsRow &&
+          other.accountKey == this.accountKey &&
+          other.name == this.name &&
+          other.type == this.type &&
+          other.mergedInto == this.mergedInto &&
+          other.isHidden == this.isHidden &&
+          other.creditLimitMinor == this.creditLimitMinor);
+}
+
+class AccountSettingsCompanion extends UpdateCompanion<AccountSettingsRow> {
+  final Value<String> accountKey;
+  final Value<String?> name;
+  final Value<AccountType?> type;
+  final Value<String?> mergedInto;
+  final Value<bool> isHidden;
+  final Value<int?> creditLimitMinor;
+  final Value<int> rowid;
+  const AccountSettingsCompanion({
+    this.accountKey = const Value.absent(),
+    this.name = const Value.absent(),
+    this.type = const Value.absent(),
+    this.mergedInto = const Value.absent(),
+    this.isHidden = const Value.absent(),
+    this.creditLimitMinor = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AccountSettingsCompanion.insert({
+    required String accountKey,
+    this.name = const Value.absent(),
+    this.type = const Value.absent(),
+    this.mergedInto = const Value.absent(),
+    this.isHidden = const Value.absent(),
+    this.creditLimitMinor = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : accountKey = Value(accountKey);
+  static Insertable<AccountSettingsRow> custom({
+    Expression<String>? accountKey,
+    Expression<String>? name,
+    Expression<String>? type,
+    Expression<String>? mergedInto,
+    Expression<bool>? isHidden,
+    Expression<int>? creditLimitMinor,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (accountKey != null) 'account_key': accountKey,
+      if (name != null) 'name': name,
+      if (type != null) 'type': type,
+      if (mergedInto != null) 'merged_into': mergedInto,
+      if (isHidden != null) 'is_hidden': isHidden,
+      if (creditLimitMinor != null) 'credit_limit_minor': creditLimitMinor,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AccountSettingsCompanion copyWith({
+    Value<String>? accountKey,
+    Value<String?>? name,
+    Value<AccountType?>? type,
+    Value<String?>? mergedInto,
+    Value<bool>? isHidden,
+    Value<int?>? creditLimitMinor,
+    Value<int>? rowid,
+  }) {
+    return AccountSettingsCompanion(
+      accountKey: accountKey ?? this.accountKey,
+      name: name ?? this.name,
+      type: type ?? this.type,
+      mergedInto: mergedInto ?? this.mergedInto,
+      isHidden: isHidden ?? this.isHidden,
+      creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (accountKey.present) {
+      map['account_key'] = Variable<String>(accountKey.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>($AccountSettingsTable.$convertertypen.toSql(type.value));
+    }
+    if (mergedInto.present) {
+      map['merged_into'] = Variable<String>(mergedInto.value);
+    }
+    if (isHidden.present) {
+      map['is_hidden'] = Variable<bool>(isHidden.value);
+    }
+    if (creditLimitMinor.present) {
+      map['credit_limit_minor'] = Variable<int>(creditLimitMinor.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AccountSettingsCompanion(')
+          ..write('accountKey: $accountKey, ')
+          ..write('name: $name, ')
+          ..write('type: $type, ')
+          ..write('mergedInto: $mergedInto, ')
+          ..write('isHidden: $isHidden, ')
+          ..write('creditLimitMinor: $creditLimitMinor, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1491,6 +2505,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $TransactionsTable transactions = $TransactionsTable(this);
   late final $MerchantCategoriesTable merchantCategories = $MerchantCategoriesTable(this);
+  late final $BalanceReportsTable balanceReports = $BalanceReportsTable(this);
+  late final $AccountSettingsTable accountSettings = $AccountSettingsTable(this);
   late final $ImportStatesTable importStates = $ImportStatesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -1499,6 +2515,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     transactions,
     merchantCategories,
+    balanceReports,
+    accountSettings,
     importStates,
   ];
 }
@@ -1519,6 +2537,10 @@ typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion Functi
   Value<String?> sender,
   required DateTime receivedAt,
   Value<String?> template,
+  Value<String?> bank,
+  Value<AccountType?> accountType,
+  Value<String?> linkedCard,
+  Value<int?> balanceMinor,
   Value<Category?> ownCategory,
   Value<Category?> wordingCategory,
   Value<int?> duplicateOf,
@@ -1541,6 +2563,10 @@ typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion Functi
   Value<String?> sender,
   Value<DateTime> receivedAt,
   Value<String?> template,
+  Value<String?> bank,
+  Value<AccountType?> accountType,
+  Value<String?> linkedCard,
+  Value<int?> balanceMinor,
   Value<Category?> ownCategory,
   Value<Category?> wordingCategory,
   Value<int?> duplicateOf,
@@ -1608,6 +2634,21 @@ class $$TransactionsTableFilterComposer extends Composer<_$AppDatabase, $Transac
 
   ColumnFilters<String> get template =>
       $composableBuilder(column: $table.template, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<AccountType?, AccountType, String> get accountType =>
+      $composableBuilder(
+        column: $table.accountType,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get linkedCard =>
+      $composableBuilder(column: $table.linkedCard, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get balanceMinor =>
+      $composableBuilder(column: $table.balanceMinor, builder: (column) => ColumnFilters(column));
 
   ColumnWithTypeConverterFilters<Category?, Category, String> get ownCategory => $composableBuilder(
     column: $table.ownCategory,
@@ -1683,6 +2724,18 @@ class $$TransactionsTableOrderingComposer extends Composer<_$AppDatabase, $Trans
   ColumnOrderings<String> get template =>
       $composableBuilder(column: $table.template, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountType =>
+      $composableBuilder(column: $table.accountType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get linkedCard =>
+      $composableBuilder(column: $table.linkedCard, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get balanceMinor =>
+      $composableBuilder(column: $table.balanceMinor, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get ownCategory =>
       $composableBuilder(column: $table.ownCategory, builder: (column) => ColumnOrderings(column));
 
@@ -1755,6 +2808,18 @@ class $$TransactionsTableAnnotationComposer extends Composer<_$AppDatabase, $Tra
   GeneratedColumn<String> get template =>
       $composableBuilder(column: $table.template, builder: (column) => column);
 
+  GeneratedColumn<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AccountType?, String> get accountType =>
+      $composableBuilder(column: $table.accountType, builder: (column) => column);
+
+  GeneratedColumn<String> get linkedCard =>
+      $composableBuilder(column: $table.linkedCard, builder: (column) => column);
+
+  GeneratedColumn<int> get balanceMinor =>
+      $composableBuilder(column: $table.balanceMinor, builder: (column) => column);
+
   GeneratedColumnWithTypeConverter<Category?, String> get ownCategory =>
       $composableBuilder(column: $table.ownCategory, builder: (column) => column);
 
@@ -1812,6 +2877,10 @@ class $$TransactionsTableTableManager
                 Value<String?> sender = const Value.absent(),
                 Value<DateTime> receivedAt = const Value.absent(),
                 Value<String?> template = const Value.absent(),
+                Value<String?> bank = const Value.absent(),
+                Value<AccountType?> accountType = const Value.absent(),
+                Value<String?> linkedCard = const Value.absent(),
+                Value<int?> balanceMinor = const Value.absent(),
                 Value<Category?> ownCategory = const Value.absent(),
                 Value<Category?> wordingCategory = const Value.absent(),
                 Value<int?> duplicateOf = const Value.absent(),
@@ -1833,6 +2902,10 @@ class $$TransactionsTableTableManager
                 sender: sender,
                 receivedAt: receivedAt,
                 template: template,
+                bank: bank,
+                accountType: accountType,
+                linkedCard: linkedCard,
+                balanceMinor: balanceMinor,
                 ownCategory: ownCategory,
                 wordingCategory: wordingCategory,
                 duplicateOf: duplicateOf,
@@ -1856,6 +2929,10 @@ class $$TransactionsTableTableManager
                 Value<String?> sender = const Value.absent(),
                 required DateTime receivedAt,
                 Value<String?> template = const Value.absent(),
+                Value<String?> bank = const Value.absent(),
+                Value<AccountType?> accountType = const Value.absent(),
+                Value<String?> linkedCard = const Value.absent(),
+                Value<int?> balanceMinor = const Value.absent(),
                 Value<Category?> ownCategory = const Value.absent(),
                 Value<Category?> wordingCategory = const Value.absent(),
                 Value<int?> duplicateOf = const Value.absent(),
@@ -1877,6 +2954,10 @@ class $$TransactionsTableTableManager
                 sender: sender,
                 receivedAt: receivedAt,
                 template: template,
+                bank: bank,
+                accountType: accountType,
+                linkedCard: linkedCard,
+                balanceMinor: balanceMinor,
                 ownCategory: ownCategory,
                 wordingCategory: wordingCategory,
                 duplicateOf: duplicateOf,
@@ -2046,6 +3127,421 @@ typedef $$MerchantCategoriesTableProcessedTableManager =
       MerchantCategory,
       PrefetchHooks Function()
     >;
+typedef $$BalanceReportsTableCreateCompanionBuilder = BalanceReportsCompanion Function({
+  required String smsId,
+  required DateTime receivedAt,
+  Value<String?> bank,
+  Value<String?> account,
+  Value<AccountType?> accountType,
+  Value<String?> linkedCard,
+  required int balanceMinor,
+  Value<int> rowid,
+});
+typedef $$BalanceReportsTableUpdateCompanionBuilder = BalanceReportsCompanion Function({
+  Value<String> smsId,
+  Value<DateTime> receivedAt,
+  Value<String?> bank,
+  Value<String?> account,
+  Value<AccountType?> accountType,
+  Value<String?> linkedCard,
+  Value<int> balanceMinor,
+  Value<int> rowid,
+});
+
+class $$BalanceReportsTableFilterComposer extends Composer<_$AppDatabase, $BalanceReportsTable> {
+  $$BalanceReportsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get smsId =>
+      $composableBuilder(column: $table.smsId, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get receivedAt =>
+      $composableBuilder(column: $table.receivedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get account =>
+      $composableBuilder(column: $table.account, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<AccountType?, AccountType, String> get accountType =>
+      $composableBuilder(
+        column: $table.accountType,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get linkedCard =>
+      $composableBuilder(column: $table.linkedCard, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get balanceMinor =>
+      $composableBuilder(column: $table.balanceMinor, builder: (column) => ColumnFilters(column));
+}
+
+class $$BalanceReportsTableOrderingComposer extends Composer<_$AppDatabase, $BalanceReportsTable> {
+  $$BalanceReportsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get smsId =>
+      $composableBuilder(column: $table.smsId, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get receivedAt =>
+      $composableBuilder(column: $table.receivedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get account =>
+      $composableBuilder(column: $table.account, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get accountType =>
+      $composableBuilder(column: $table.accountType, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get linkedCard =>
+      $composableBuilder(column: $table.linkedCard, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get balanceMinor =>
+      $composableBuilder(column: $table.balanceMinor, builder: (column) => ColumnOrderings(column));
+}
+
+class $$BalanceReportsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BalanceReportsTable> {
+  $$BalanceReportsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get smsId =>
+      $composableBuilder(column: $table.smsId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get receivedAt =>
+      $composableBuilder(column: $table.receivedAt, builder: (column) => column);
+
+  GeneratedColumn<String> get bank =>
+      $composableBuilder(column: $table.bank, builder: (column) => column);
+
+  GeneratedColumn<String> get account =>
+      $composableBuilder(column: $table.account, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AccountType?, String> get accountType =>
+      $composableBuilder(column: $table.accountType, builder: (column) => column);
+
+  GeneratedColumn<String> get linkedCard =>
+      $composableBuilder(column: $table.linkedCard, builder: (column) => column);
+
+  GeneratedColumn<int> get balanceMinor =>
+      $composableBuilder(column: $table.balanceMinor, builder: (column) => column);
+}
+
+class $$BalanceReportsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BalanceReportsTable,
+          BalanceReport,
+          $$BalanceReportsTableFilterComposer,
+          $$BalanceReportsTableOrderingComposer,
+          $$BalanceReportsTableAnnotationComposer,
+          $$BalanceReportsTableCreateCompanionBuilder,
+          $$BalanceReportsTableUpdateCompanionBuilder,
+          (BalanceReport, BaseReferences<_$AppDatabase, $BalanceReportsTable, BalanceReport>),
+          BalanceReport,
+          PrefetchHooks Function()
+        > {
+  $$BalanceReportsTableTableManager(_$AppDatabase db, $BalanceReportsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BalanceReportsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BalanceReportsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BalanceReportsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> smsId = const Value.absent(),
+                Value<DateTime> receivedAt = const Value.absent(),
+                Value<String?> bank = const Value.absent(),
+                Value<String?> account = const Value.absent(),
+                Value<AccountType?> accountType = const Value.absent(),
+                Value<String?> linkedCard = const Value.absent(),
+                Value<int> balanceMinor = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BalanceReportsCompanion(
+                smsId: smsId,
+                receivedAt: receivedAt,
+                bank: bank,
+                account: account,
+                accountType: accountType,
+                linkedCard: linkedCard,
+                balanceMinor: balanceMinor,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String smsId,
+                required DateTime receivedAt,
+                Value<String?> bank = const Value.absent(),
+                Value<String?> account = const Value.absent(),
+                Value<AccountType?> accountType = const Value.absent(),
+                Value<String?> linkedCard = const Value.absent(),
+                required int balanceMinor,
+                Value<int> rowid = const Value.absent(),
+              }) => BalanceReportsCompanion.insert(
+                smsId: smsId,
+                receivedAt: receivedAt,
+                bank: bank,
+                account: account,
+                accountType: accountType,
+                linkedCard: linkedCard,
+                balanceMinor: balanceMinor,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BalanceReportsTable, BalanceReport>(table),
+                  BaseReferences<_$AppDatabase, $BalanceReportsTable, BalanceReport>(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BalanceReportsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BalanceReportsTable,
+      BalanceReport,
+      $$BalanceReportsTableFilterComposer,
+      $$BalanceReportsTableOrderingComposer,
+      $$BalanceReportsTableAnnotationComposer,
+      $$BalanceReportsTableCreateCompanionBuilder,
+      $$BalanceReportsTableUpdateCompanionBuilder,
+      (BalanceReport, BaseReferences<_$AppDatabase, $BalanceReportsTable, BalanceReport>),
+      BalanceReport,
+      PrefetchHooks Function()
+    >;
+typedef $$AccountSettingsTableCreateCompanionBuilder = AccountSettingsCompanion Function({
+  required String accountKey,
+  Value<String?> name,
+  Value<AccountType?> type,
+  Value<String?> mergedInto,
+  Value<bool> isHidden,
+  Value<int?> creditLimitMinor,
+  Value<int> rowid,
+});
+typedef $$AccountSettingsTableUpdateCompanionBuilder = AccountSettingsCompanion Function({
+  Value<String> accountKey,
+  Value<String?> name,
+  Value<AccountType?> type,
+  Value<String?> mergedInto,
+  Value<bool> isHidden,
+  Value<int?> creditLimitMinor,
+  Value<int> rowid,
+});
+
+class $$AccountSettingsTableFilterComposer extends Composer<_$AppDatabase, $AccountSettingsTable> {
+  $$AccountSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get accountKey =>
+      $composableBuilder(column: $table.accountKey, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<AccountType?, AccountType, String> get type => $composableBuilder(
+    column: $table.type,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get mergedInto =>
+      $composableBuilder(column: $table.mergedInto, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get isHidden =>
+      $composableBuilder(column: $table.isHidden, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get creditLimitMinor => $composableBuilder(
+    column: $table.creditLimitMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AccountSettingsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AccountSettingsTable> {
+  $$AccountSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get accountKey =>
+      $composableBuilder(column: $table.accountKey, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get mergedInto =>
+      $composableBuilder(column: $table.mergedInto, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get isHidden =>
+      $composableBuilder(column: $table.isHidden, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get creditLimitMinor => $composableBuilder(
+    column: $table.creditLimitMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AccountSettingsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AccountSettingsTable> {
+  $$AccountSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get accountKey =>
+      $composableBuilder(column: $table.accountKey, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AccountType?, String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get mergedInto =>
+      $composableBuilder(column: $table.mergedInto, builder: (column) => column);
+
+  GeneratedColumn<bool> get isHidden =>
+      $composableBuilder(column: $table.isHidden, builder: (column) => column);
+
+  GeneratedColumn<int> get creditLimitMinor =>
+      $composableBuilder(column: $table.creditLimitMinor, builder: (column) => column);
+}
+
+class $$AccountSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AccountSettingsTable,
+          AccountSettingsRow,
+          $$AccountSettingsTableFilterComposer,
+          $$AccountSettingsTableOrderingComposer,
+          $$AccountSettingsTableAnnotationComposer,
+          $$AccountSettingsTableCreateCompanionBuilder,
+          $$AccountSettingsTableUpdateCompanionBuilder,
+          (
+            AccountSettingsRow,
+            BaseReferences<_$AppDatabase, $AccountSettingsTable, AccountSettingsRow>,
+          ),
+          AccountSettingsRow,
+          PrefetchHooks Function()
+        > {
+  $$AccountSettingsTableTableManager(_$AppDatabase db, $AccountSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AccountSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AccountSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AccountSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> accountKey = const Value.absent(),
+                Value<String?> name = const Value.absent(),
+                Value<AccountType?> type = const Value.absent(),
+                Value<String?> mergedInto = const Value.absent(),
+                Value<bool> isHidden = const Value.absent(),
+                Value<int?> creditLimitMinor = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AccountSettingsCompanion(
+                accountKey: accountKey,
+                name: name,
+                type: type,
+                mergedInto: mergedInto,
+                isHidden: isHidden,
+                creditLimitMinor: creditLimitMinor,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String accountKey,
+                Value<String?> name = const Value.absent(),
+                Value<AccountType?> type = const Value.absent(),
+                Value<String?> mergedInto = const Value.absent(),
+                Value<bool> isHidden = const Value.absent(),
+                Value<int?> creditLimitMinor = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AccountSettingsCompanion.insert(
+                accountKey: accountKey,
+                name: name,
+                type: type,
+                mergedInto: mergedInto,
+                isHidden: isHidden,
+                creditLimitMinor: creditLimitMinor,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AccountSettingsTable, AccountSettingsRow>(table),
+                  BaseReferences<_$AppDatabase, $AccountSettingsTable, AccountSettingsRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AccountSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AccountSettingsTable,
+      AccountSettingsRow,
+      $$AccountSettingsTableFilterComposer,
+      $$AccountSettingsTableOrderingComposer,
+      $$AccountSettingsTableAnnotationComposer,
+      $$AccountSettingsTableCreateCompanionBuilder,
+      $$AccountSettingsTableUpdateCompanionBuilder,
+      (
+        AccountSettingsRow,
+        BaseReferences<_$AppDatabase, $AccountSettingsTable, AccountSettingsRow>,
+      ),
+      AccountSettingsRow,
+      PrefetchHooks Function()
+    >;
 typedef $$ImportStatesTableCreateCompanionBuilder = ImportStatesCompanion Function({
   Value<int> id,
   required DateTime importedUpTo,
@@ -2191,6 +3687,10 @@ class $AppDatabaseManager {
       $$TransactionsTableTableManager(_db, _db.transactions);
   $$MerchantCategoriesTableTableManager get merchantCategories =>
       $$MerchantCategoriesTableTableManager(_db, _db.merchantCategories);
+  $$BalanceReportsTableTableManager get balanceReports =>
+      $$BalanceReportsTableTableManager(_db, _db.balanceReports);
+  $$AccountSettingsTableTableManager get accountSettings =>
+      $$AccountSettingsTableTableManager(_db, _db.accountSettings);
   $$ImportStatesTableTableManager get importStates =>
       $$ImportStatesTableTableManager(_db, _db.importStates);
 }
