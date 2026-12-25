@@ -1,21 +1,40 @@
 import 'dart:async';
 
-import 'package:expense_tracker/features/messages/message_list_screen.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
+import 'package:expense_tracker/data/app_database.dart';
+import 'package:expense_tracker/features/transactions/transaction_format.dart';
 import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/sms/sms_reader.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_sms_reader.dart';
 
 void main() {
   late FakeSmsReader reader;
-  setUp(() => reader = FakeSmsReader());
+  late Future<AppDatabase> Function() openDatabase;
+  var deletions = 0;
+  setUp(() {
+    reader = FakeSmsReader();
+    deletions = 0;
+    openDatabase = () async =>
+        AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
+  });
+
+  Widget app() => ExpenseTrackerApp(
+    reader: reader,
+    openDatabase: () => openDatabase(),
+    deleteDatabase: () async => deletions++,
+  );
 
   Future<void> openApp(WidgetTester tester) async {
-    await tester.pumpWidget(ExpenseTrackerApp(reader: reader));
+    await tester.pumpWidget(app());
     await tester.pumpAndSettle();
   }
+
+  /// Newest first by distance from the top of the screen.
+  double top(WidgetTester tester, String text) => tester.getTopLeft(find.text(text)).dy;
 
   group('permission', () {
     testWidgets('explains why, then shows messages once granted', (tester) async {
@@ -28,7 +47,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(FilledButton, 'Allow SMS access'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Rs 1.00 debited'), findsOneWidget);
+      expect(find.text('−₹1.00'), findsOneWidget);
     });
 
     testWidgets('lets the user try again after denying', (tester) async {
@@ -64,19 +83,45 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(state);
       }
       await tester.pumpAndSettle();
-      expect(find.text('No transaction messages yet'), findsOneWidget);
+      expect(find.text('No transactions yet'), findsOneWidget);
     });
   });
 
-  group('message list', () {
-    testWidgets('shows a spinner while reading', (tester) async {
+  group('database', () {
+    testWidgets('offers to start again when it cannot be opened', (tester) async {
+      final working = openDatabase;
+      openDatabase = () async => throw Exception('no key');
+      reader.inbox = [fakeDebit(0)];
+      await openApp(tester);
+      expect(find.text('Couldn’t open your saved transactions'), findsOneWidget);
+
+      await tester.tap(find.text('Delete and start again'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(deletions, 0);
+
+      openDatabase = working;
+      await tester.tap(find.text('Delete and start again'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete'));
+      await tester.pumpAndSettle();
+      expect(deletions, 1);
+      expect(find.text('−₹1.00'), findsOneWidget);
+    });
+  });
+
+  group('transaction list', () {
+    testWidgets('shows a spinner during the first import', (tester) async {
       reader.readGate = Completer();
-      await tester.pumpWidget(ExpenseTrackerApp(reader: reader));
-      await tester.pump();
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      await tester.pumpWidget(app());
+      for (var i = 0; i < 5; i++) {
+        await tester.pump();
+      }
+      expect(find.text('Reading your messages…'), findsOneWidget);
       reader.readGate!.complete();
       await tester.pumpAndSettle();
-      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.text('No transactions yet'), findsOneWidget);
     });
 
     testWidgets('shows only transactions, newest first', (tester) async {
@@ -87,56 +132,101 @@ void main() {
         fakeDebit(3),
       ];
       await openApp(tester);
-      final newer = tester.getTopLeft(find.textContaining('Rs 1.00'));
-      final older = tester.getTopLeft(find.textContaining('Rs 4.00'));
-      expect(newer.dy, lessThan(older.dy));
-      expect(find.textContaining('OTP'), findsNothing);
-      expect(find.textContaining('See you'), findsNothing);
+      expect(top(tester, '−₹1.00'), lessThan(top(tester, '−₹4.00')));
+      expect(find.byType(ListTile), findsNWidgets(2));
     });
 
     testWidgets('recovers from a read error', (tester) async {
       reader.failReads = true;
       await openApp(tester);
       expect(find.text('Couldn’t read your messages'), findsOneWidget);
-
       reader
         ..failReads = false
         ..inbox = [fakeDebit(0)];
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Rs 1.00'), findsOneWidget);
+      expect(find.text('−₹1.00'), findsOneWidget);
     });
 
-    testWidgets('adds new transactions at the top and ignores new OTPs', (tester) async {
-      reader.inbox = [fakeDebit(0)];
+    testWidgets('adds a new transaction once the inbox has it', (tester) async {
+      reader.inbox = [fakeDebit(9)];
       await openApp(tester);
+      final arrived = fakeDebit(4);
       reader.incomingController
-        ..add(fakeSms(8, '654321 is your OTP'))
-        ..add(fakeDebit(9));
+        ..add(fakeSms(3, '654321 is your OTP'))
+        ..add(arrived);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byType(ListTile), findsOneWidget);
+
+      reader.inbox = [arrived, ...reader.inbox];
+      await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
-      final arrived = tester.getTopLeft(find.textContaining('Rs 10.00'));
-      final existing = tester.getTopLeft(find.textContaining('Rs 1.00'));
-      expect(arrived.dy, lessThan(existing.dy));
-      expect(find.textContaining('OTP'), findsNothing);
+      expect(top(tester, '−₹5.00'), lessThan(top(tester, '−₹10.00')));
     });
 
-    testWidgets('reads older messages while scrolling, without repeats', (tester) async {
+    testWidgets('marks failed, received and unclear transactions', (tester) async {
       reader.inbox = [
-        for (var id = 0; id < 1000; id++) id % 20 == 0 ? fakeDebit(id) : fakeSms(id, 'Hello'),
+        fakeSms(1, 'Txn of Rs 1,500 on Card XX9876 at DEMO STORE declined'),
+        fakeSms(2, 'Rs 700 credited to A/c XX1234 from DEMO FRIEND'),
+        fakeSms(3, 'Txn of Rs 80 on A/c XX1234 successful'),
       ];
       await openApp(tester);
-      expect(reader.readOffsets, [0, 300]);
-
-      final last = find.text('Rs 981.00 debited from A/c XX1234');
-      await tester.scrollUntilVisible(last, 400, scrollable: find.byType(Scrollable).first);
-      await tester.pumpAndSettle();
-      expect(last, findsOneWidget);
-      expect(reader.readOffsets, [0, 300, 600, 900]);
+      expect(find.text('₹1,500.00'), findsOneWidget);
+      expect(find.textContaining('Failed'), findsOneWidget);
+      expect(find.text('+₹700.00'), findsOneWidget);
+      expect(find.text('Needs review'), findsOneWidget);
     });
   });
 
-  test('formatReceivedAt', () {
-    expect(formatReceivedAt(DateTime(2026, 1, 5, 15, 4)), '5 Jan 2026, 3:04 pm');
-    expect(formatReceivedAt(DateTime(2026, 12, 25, 0, 30)), '25 Dec 2026, 12:30 am');
+  group('details', () {
+    testWidgets('shows the fields, duplicates and original message', (tester) async {
+      const body = 'INR 500.00 spent on DEMO Bank Card XX9876 at DEMO SHOP. Avl Lmt INR 9,000';
+      reader.inbox = [
+        fakeSms(1, 'Rs 500 spent on Card XX9876', sender: 'AD-OTHER-S'),
+        fakeSms(2, body),
+      ];
+      await openApp(tester);
+      expect(find.byType(ListTile), findsOneWidget);
+      await tester.tap(find.text('DEMO SHOP'));
+      await tester.pumpAndSettle();
+      expect(find.text('•• 9876'), findsOneWidget);
+      expect(find.text(body), findsOneWidget);
+      expect(find.textContaining('AD-OTHER-S'), findsOneWidget);
+    });
+
+    testWidgets('says when the message was deleted', (tester) async {
+      reader.inbox = [fakeDebit(0)];
+      await openApp(tester);
+      reader.inbox = [];
+      await tester.tap(find.text('−₹1.00'));
+      await tester.pumpAndSettle();
+      expect(find.text('This message is no longer in your SMS inbox.'), findsOneWidget);
+    });
+
+    testWidgets('opens the original payment of a refund', (tester) async {
+      reader.inbox = [
+        fakeSms(1, 'Refund of Rs 500 from DEMO SHOP credited to your Card XX9876'),
+        fakeSms(20, 'Rs 500 spent on Card XX9876 at DEMO SHOP'),
+      ];
+      await openApp(tester);
+      await tester.tap(find.text('+₹500.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Original payment'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rs 500 spent on Card XX9876 at DEMO SHOP'), findsOneWidget);
+    });
+  });
+
+  test('formatMoney', () {
+    expect(formatMoney(5, 'INR'), '₹0.05');
+    expect(formatMoney(99999, 'INR'), '₹999.99');
+    expect(formatMoney(12345650, 'INR'), '₹1,23,456.50');
+    expect(formatMoney(1234567800, 'INR'), '₹1,23,45,678.00');
+    expect(formatMoney(123456799, 'USD'), 'USD 1,234,567.99');
+  });
+
+  test('formatDateTime', () {
+    expect(formatDateTime(DateTime(2026, 1, 5, 15, 4)), '5 Jan 2026, 3:04 pm');
+    expect(formatDateTime(DateTime(2026, 12, 25, 0, 30)), '25 Dec 2026, 12:30 am');
   });
 }

@@ -42,6 +42,9 @@ class FakeSmsReader implements SmsReader {
   }
 
   @override
+  Future<SmsMessage?> getMessage(String id) async => inbox.where((sms) => sms.id == id).firstOrNull;
+
+  @override
   Stream<SmsMessage> get incoming => incomingController.stream;
 }
 

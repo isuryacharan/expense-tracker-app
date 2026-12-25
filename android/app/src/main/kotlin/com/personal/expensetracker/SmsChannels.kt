@@ -35,6 +35,7 @@ internal class SmsChannels(
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
             "getMessages" -> getMessages(call, result)
+            "getMessage" -> getMessage(call, result)
             else -> result.notImplemented()
         }
     }
@@ -47,11 +48,20 @@ internal class SmsChannels(
             result.error("INVALID_ARGUMENT", "limit must be 1 to 1000 and offset at least 0", null)
             return
         }
+        inBackground(result) { readInbox(context.contentResolver, sinceMs, limit, offset) }
+    }
+
+    private fun getMessage(call: MethodCall, result: MethodChannel.Result) {
+        val id = call.argument<String>("id")!!
+        inBackground(result) { readMessage(context.contentResolver, id) }
+    }
+
+    private fun inBackground(result: MethodChannel.Result, read: () -> Any?) {
         background.execute {
             // Errors carry no details, so message content cannot end up in one.
             val reply: () -> Unit = try {
-                val messages = readInbox(context.contentResolver, sinceMs, limit, offset)
-                ({ result.success(messages) })
+                val value = read()
+                ({ result.success(value) })
             } catch (_: SecurityException) {
                 ({ result.error("PERMISSION_DENIED", "READ_SMS is not granted", null) })
             } catch (_: Exception) {

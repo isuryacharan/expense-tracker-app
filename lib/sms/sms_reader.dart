@@ -23,6 +23,9 @@ abstract interface class SmsReader {
   /// Reads inbox messages received at or after [since], newest first. [limit] is 1 to 1000.
   Future<List<SmsMessage>> getMessages({DateTime? since, required int limit, required int offset});
 
+  /// Reads one inbox message, or null when it was deleted.
+  Future<SmsMessage?> getMessage(String id);
+
   /// New messages while the app is running. The parts of a long message arrive joined.
   Stream<SmsMessage> get incoming;
 }
@@ -56,6 +59,12 @@ class AndroidSmsReader implements SmsReader {
       'offset': offset,
     });
     return rows!.map(SmsMessage.fromMap).toList();
+  }
+
+  @override
+  Future<SmsMessage?> getMessage(String id) async {
+    final row = await _methods.invokeMapMethod<Object?, Object?>('getMessage', {'id': id});
+    return row == null ? null : SmsMessage.fromMap(row);
   }
 
   @override

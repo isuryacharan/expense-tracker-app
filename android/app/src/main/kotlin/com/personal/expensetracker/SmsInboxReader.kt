@@ -1,7 +1,10 @@
 package com.personal.expensetracker
 
 import android.content.ContentResolver
+import android.database.Cursor
 import android.provider.Telephony.Sms
+
+private val COLUMNS = arrayOf(Sms._ID, Sms.ADDRESS, Sms.BODY, Sms.DATE)
 
 /** Reads one page of the inbox, newest first. Blocking: call it off the main thread. */
 internal fun readInbox(
@@ -14,28 +17,28 @@ internal fun readInbox(
     // Paging uses the cursor because LIMIT is not an official part of the SMS provider's contract.
     resolver.query(
         Sms.Inbox.CONTENT_URI,
-        arrayOf(Sms._ID, Sms.ADDRESS, Sms.BODY, Sms.DATE),
+        COLUMNS,
         "${Sms.DATE} >= ?",
         arrayOf(sinceMs.toString()),
         "${Sms.DATE} DESC, ${Sms._ID} DESC"
     )?.use { cursor ->
-        val id = cursor.getColumnIndexOrThrow(Sms._ID)
-        val address = cursor.getColumnIndexOrThrow(Sms.ADDRESS)
-        val body = cursor.getColumnIndexOrThrow(Sms.BODY)
-        val date = cursor.getColumnIndexOrThrow(Sms.DATE)
-
         var hasRow = cursor.moveToPosition(offset)
         while (hasRow && messages.size < limit) {
-            messages.add(
-                mapOf(
-                    "id" to cursor.getLong(id).toString(),
-                    "sender" to (cursor.getString(address) ?: ""),
-                    "body" to (cursor.getString(body) ?: ""),
-                    "timestampMs" to cursor.getLong(date)
-                )
-            )
+            messages.add(cursor.toMessage())
             hasRow = cursor.moveToNext()
         }
     }
     return messages
 }
+
+/** Reads one inbox message, or returns null when it was deleted. Blocking. */
+internal fun readMessage(resolver: ContentResolver, id: String): Map<String, Any>? =
+    resolver.query(Sms.Inbox.CONTENT_URI, COLUMNS, "${Sms._ID} = ?", arrayOf(id), null)
+        ?.use { cursor -> if (cursor.moveToFirst()) cursor.toMessage() else null }
+
+private fun Cursor.toMessage(): Map<String, Any> = mapOf(
+    "id" to getLong(getColumnIndexOrThrow(Sms._ID)).toString(),
+    "sender" to (getString(getColumnIndexOrThrow(Sms.ADDRESS)) ?: ""),
+    "body" to (getString(getColumnIndexOrThrow(Sms.BODY)) ?: ""),
+    "timestampMs" to getLong(getColumnIndexOrThrow(Sms.DATE))
+)

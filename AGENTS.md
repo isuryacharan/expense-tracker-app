@@ -13,8 +13,11 @@ Play Store release, no iOS version, no backend, no login.
 - Never log message bodies and never commit real messages. Test fixtures must be fake.
 - The only SMS permissions are `READ_SMS` and `RECEIVE_SMS`. Never request `SEND_SMS`.
 - Ignore OTP messages and never store them.
+- Never store message text. The database keeps a link to the SMS, and the details screen reads it from
+  the inbox.
 - Store money as integer paise, never floats.
-- Keep parsing as pure Dart functions in `lib/parsing`, separate from UI and native code.
+- Keep parsing as pure Dart functions in `lib/parsing`, separate from UI and native code. Raise
+  `parserVersion` when parsing changes, so saved messages are parsed again.
 - Never read the owner's SMS through adb, and never ask them to paste real messages.
 
 ## Stack
@@ -24,7 +27,8 @@ Play Store release, no iOS version, no backend, no login.
   The pub.dev SMS packages were checked and rejected: they read on the main thread, log message text
   or corrupt long messages
 - permission_handler for the SMS permission
-- From milestone 2: Drift on SQLCipher; encryption key in flutter_secure_storage
+- Drift on SQLite3MultipleCiphers (set under `hooks` in `pubspec.yaml`), which replaced SQLCipher in
+  Drift's docs. The key is in flutter_secure_storage
 - Later: a chart package and an on-device ML package, chosen when they are needed
 
 Check the current Flutter and package docs before using an API. Add packages with
@@ -35,6 +39,7 @@ Check the current Flutter and package docs before using an API. Add packages wit
 | Command | Purpose |
 |---|---|
 | `flutter analyze` | Type checks and lints |
+| `dart run build_runner build` | Regenerate Drift code after a table change |
 | `flutter test` | Unit and widget tests |
 | `flutter run` | Build, install and run the debug build |
 | `flutter run --release` | Build and install the offline release build |
