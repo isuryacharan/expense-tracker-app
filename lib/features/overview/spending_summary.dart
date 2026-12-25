@@ -9,6 +9,9 @@ typedef MerchantTotal = ({String name, int minor, int payments});
 class MonthSummary {
   /// Payments minus refunds, so it can be negative.
   int spent = 0;
+
+  /// Paid into investments and savings, minus refunds. Still the owner's money, so not in [spent].
+  int invested = 0;
   int received = 0;
   int withdrawn = 0;
 
@@ -21,7 +24,7 @@ class MonthSummary {
   /// The null key is for payments that aren't sorted yet.
   final byCategory = <Category?, int>{};
 
-  /// The payments and refunds behind [byCategory], in the order they were given.
+  /// The payments and refunds behind [byCategory] and [invested], in the order they were given.
   final transactions = <Category?, List<SavedTransaction>>{};
 
   final _merchants = <String, MerchantTotal>{};
@@ -57,11 +60,15 @@ Map<DateTime, MonthSummary> summariseMonths(
       case _Effect.withdrawal:
         month.withdrawn += minor;
       case _Effect.spending:
+        final category = categoryOf(t);
+        (month.transactions[category] ??= []).add(t);
+        if (category == Category.investments) {
+          month.invested += minor;
+          return;
+        }
         month.spent += minor;
         if (t.needsReview) month.needsReview++;
-        final category = categoryOf(t);
         month.byCategory.update(category, (total) => total + minor, ifAbsent: () => minor);
-        (month.transactions[category] ??= []).add(t);
         final key = merchantKey(t.merchant);
         if (key == null) return;
         final merchant = month._merchants[key];
@@ -76,13 +83,19 @@ Map<DateTime, MonthSummary> summariseMonths(
 }
 
 /// Spending in [month] up to and including [lastDay], to compare a month that isn't over yet.
-int spentUntil(List<SavedTransaction> transactions, DateTime month, int lastDay) {
+int spentUntil(
+  List<SavedTransaction> transactions,
+  Category? Function(SavedTransaction) categoryOf,
+  DateTime month,
+  int lastDay,
+) {
   var spent = 0;
   _forEachEffect(transactions, (t, effect, minor) {
     if (effect == _Effect.spending &&
         t.currency == 'INR' &&
         monthOf(t.occurredAt) == month &&
-        t.occurredAt.day <= lastDay) {
+        t.occurredAt.day <= lastDay &&
+        categoryOf(t) != Category.investments) {
       spent += minor;
     }
   });

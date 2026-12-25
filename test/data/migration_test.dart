@@ -59,7 +59,7 @@ void main() {
     await SmsImporter(reader, database).import();
     rows = await saved();
     expect(rows.keys, unorderedEquals([7, 8, 9]));
-    expect(rows[7]!.wordingCategory, Category.travel);
+    expect(rows[7]!.wordingCategory, Category.transport);
     expect(rows[8]!.ownCategory, Category.education);
     expect(await database.watchMerchantCategories().first, {'old': Category.other});
   });

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:expense_tracker/data/app_database.dart';
 import 'package:expense_tracker/features/transactions/transaction_format.dart';
+import 'package:expense_tracker/parsing/categorise.dart' show Category;
 import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:expense_tracker/sms/sms_reader.dart';
@@ -11,13 +12,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/fake_sms_reader.dart';
+import '../support/fake_suggester.dart';
 
 void main() {
   late FakeSmsReader reader;
+  late FakeSuggester suggester;
+  var suggesterFails = false;
   late Future<AppDatabase> Function() openDatabase;
   var deletions = 0;
   setUp(() {
     reader = FakeSmsReader();
+    suggester = FakeSuggester();
+    suggesterFails = false;
     deletions = 0;
     openDatabase = () async =>
         AppDatabase(DatabaseConnection(NativeDatabase.memory(), closeStreamsSynchronously: true));
@@ -27,6 +33,7 @@ void main() {
     reader: reader,
     openDatabase: () => openDatabase(),
     deleteDatabase: () async => deletions++,
+    loadSuggester: () async => suggesterFails ? throw StateError('no model') : suggester,
   );
 
   /// Does nothing while the permission or database screen covers the tabs.
@@ -41,6 +48,15 @@ void main() {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     await openTab(tester, 'Transactions');
+  }
+
+  /// The category list is longer than the screen.
+  Future<void> choose(WidgetTester tester, String category) async {
+    final option = find.widgetWithText(ListTile, category).last;
+    await tester.ensureVisible(option);
+    await tester.pumpAndSettle();
+    await tester.tap(option);
+    await tester.pumpAndSettle();
   }
 
   /// Newest first by distance from the top of the screen.
@@ -306,7 +322,7 @@ void main() {
         paid(3, 'NETFLIX'),
       ];
       await openApp(tester);
-      expect(find.text('Entertainment'), findsOneWidget);
+      expect(find.text('Subscriptions'), findsOneWidget);
       expect(find.text('Choose category'), findsNWidgets(3));
 
       await tester.tap(find.text('To sort (2)'));
@@ -317,8 +333,7 @@ void main() {
       await tester.tap(find.text('DEMO STORE'));
       await tester.pumpAndSettle();
       expect(find.text('Only this one'), findsNothing);
-      await tester.tap(find.text('Groceries'));
-      await tester.pumpAndSettle();
+      await choose(tester, 'Groceries');
       expect(find.text('DEMO STORE'), findsNothing);
 
       await tester.tap(find.byType(BackButton));
@@ -336,8 +351,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Only this one'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Health'));
-      await tester.pumpAndSettle();
+      await choose(tester, 'Health');
       expect(find.text('Health'), findsOneWidget);
 
       await tester.tap(find.byType(BackButton));
@@ -358,12 +372,82 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Food and dining'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Family and friends'));
-      await tester.pumpAndSettle();
+      await choose(tester, 'Family and friends');
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect(find.text('Family and friends'), findsOneWidget);
       expect(find.textContaining('To sort'), findsNothing);
+    });
+
+    testWidgets('a suggestion can be confirmed or changed', (tester) async {
+      suggester.answers = {
+        'DEMO BUNK': (sure: Category.fuel, guesses: [Category.fuel, Category.bills]),
+        'DEMO STORE': (sure: Category.shopping, guesses: [Category.shopping, Category.other]),
+        'DEMO PERSON': (sure: null, guesses: [Category.gifts, Category.family]),
+      };
+      reader.inbox = [
+        paid(0, 'DEMO BUNK'),
+        paid(1, 'DEMO STORE'),
+        paid(2, 'DEMO PERSON'),
+        paid(3, 'NETFLIX'),
+      ];
+      await openApp(tester);
+      expect(find.text('Fuel · Suggested'), findsOneWidget);
+      expect(find.text('Subscriptions'), findsOneWidget);
+      expect(find.text('Choose category'), findsOneWidget);
+
+      // The one that needs an answer comes first, with its guesses on top.
+      await tester.tap(find.text('To sort (3)'));
+      await tester.pumpAndSettle();
+      expect(top(tester, 'DEMO PERSON'), lessThan(top(tester, 'DEMO BUNK')));
+      await tester.tap(find.text('DEMO PERSON'));
+      await tester.pumpAndSettle();
+      expect(top(tester, 'Best guesses'), lessThan(top(tester, 'Everyday')));
+      await tester.tap(find.text('Gifts and donations').first);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Confirm Fuel'));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO BUNK'), findsNothing);
+      expect(suggester.learned, {'DEMO PERSON': Category.gifts, 'DEMO BUNK': Category.fuel});
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Fuel'), findsOneWidget);
+      await tester.tap(find.text('DEMO STORE'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Tap to confirm or change'), findsOneWidget);
+      await tester.tap(find.text('Shopping'));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Health');
+      expect(find.textContaining('Tap to confirm or change'), findsNothing);
+      expect(suggester.learned['DEMO STORE'], Category.health);
+    });
+
+    testWidgets('"Only this one" and automatic categories are not learned', (tester) async {
+      reader.inbox = [paid(0, 'DEMO STORE'), paid(1, 'DEMO STORE'), paid(2, 'NETFLIX')];
+      await openApp(tester);
+      await tester.tap(find.text('−₹1.00'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choose category'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Only this one'));
+      await tester.pumpAndSettle();
+      await choose(tester, 'Health');
+      expect(suggester.learned, isEmpty);
+    });
+
+    testWidgets('without the model, the app asks', (tester) async {
+      suggesterFails = true;
+      reader.inbox = [paid(0, 'DEMO STORE')];
+      await openApp(tester);
+      expect(find.text('Choose category'), findsOneWidget);
+      await openTab(tester, 'Overview');
+      await tester.scrollUntilVisible(
+        find.textContaining('Suggestions don’t work'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
     });
 
     testWidgets('income and failed payments are not asked about', (tester) async {
@@ -400,12 +484,29 @@ void main() {
       expect(find.textContaining('₹400.00 more than by this day in'), findsOneWidget);
       expect(find.text('₹9,000.00'), findsOneWidget);
       expect(find.text('₹2,000.00'), findsOneWidget);
-      expect(top(tester, 'Entertainment'), lessThan(top(tester, 'Not sorted')));
+      expect(top(tester, 'Subscriptions'), lessThan(top(tester, 'Not sorted')));
 
-      await tester.tap(find.text('Entertainment'));
+      await tester.tap(find.text('Subscriptions'));
       await tester.pumpAndSettle();
       expect(find.text('NETFLIX'), findsOneWidget);
       expect(find.text('DEMO PERSON'), findsNothing);
+    });
+
+    testWidgets('shows investments apart, and how good suggestions are', (tester) async {
+      tester.view.physicalSize = const Size(1080, 4800);
+      addTearDown(tester.view.reset);
+      suggester.accuracy = (choices: 12, suggested: 5, right: 4);
+      reader.inbox = [
+        sms(1, now, 'Rs 300 debited from A/c XX1234 to NETFLIX'),
+        sms(2, now, 'Rs 5,000 debited from A/c XX1234 to ZERODHA'),
+      ];
+      await openApp(tester);
+      await openTab(tester, 'Overview');
+      expect(find.text('₹300.00'), findsNWidgets(3)); // Total, category and merchant.
+      expect(find.textContaining('12 merchants you sorted'), findsOneWidget);
+      await tester.tap(find.text('Investments and savings'));
+      await tester.pumpAndSettle();
+      expect(find.text('ZERODHA'), findsOneWidget);
     });
 
     testWidgets('the chart follows an older month', (tester) async {

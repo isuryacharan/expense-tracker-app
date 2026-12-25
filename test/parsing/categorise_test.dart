@@ -31,10 +31,30 @@ void main() {
 
     expect(choose(_tx(1, merchant: merchant, own: Category.other), choices), Category.other);
     expect(choose(_tx(1, merchant: merchant), choices), Category.family);
-    expect(choose(_tx(1, merchant: merchant)), Category.entertainment);
+    expect(choose(_tx(1, merchant: merchant)), Category.subscriptions);
     expect(choose(_tx(1, merchant: 'DEMO PLACE', wording: Category.travel)), Category.travel);
     expect(choose(_tx(1, merchant: 'DEMO PERSON')), isNull);
     expect(choose(_tx(1)), isNull);
+  });
+
+  test('a suggestion only fills a gap', () {
+    const suggestions = {'netflix': Category.gifts, 'demoperson': Category.gifts};
+    expect(
+      chooseCategories(
+        [_tx(1, merchant: 'Netflix'), _tx(2, merchant: 'DEMO PERSON'), _tx(3)],
+        {},
+        suggestions: suggestions,
+      ),
+      {1: Category.subscriptions, 2: Category.gifts},
+    );
+  });
+
+  test('categories stored by older versions still exist', () {
+    const stored = [
+      'food', 'groceries', 'travel', 'shopping', 'bills', 'home', //
+      'health', 'entertainment', 'education', 'family', 'other',
+    ];
+    expect(Category.values.map((category) => category.name), containsAll(stored));
   });
 
   test('only spending gets a category', () {
@@ -82,13 +102,20 @@ void main() {
       'Vegetables': Category.groceries,
       'Tea': Category.food,
       'IRCTC': Category.travel,
-      'UBER INDIA': Category.travel,
+      'UBER INDIA': Category.transport,
       'Apollo Pharmacy': Category.health,
       'BOOKMYSHOW': Category.entertainment,
-      'Airtel Prepaid': Category.bills,
+      'Airtel Prepaid': Category.mobile,
       'AMAZON': Category.shopping,
       'DEMO PUBLIC SCHOOL': Category.education,
       'House rent': Category.home,
+      'INDIAN OIL': Category.fuel,
+      'TATA POWER': Category.bills,
+      'Gym': Category.personalCare,
+      'Zerodha Broking': Category.investments,
+      'LIC of India': Category.insurance,
+      'Personal loan EMI': Category.loans,
+      'Income Tax': Category.taxes,
     };
     expected.forEach((name, category) {
       expect(automaticCategory(name, {}), category, reason: name);
@@ -99,9 +126,11 @@ void main() {
   });
 
   test('wording rules', () {
-    expect(categoryFromWording('Rs 85 deducted from FASTag for vehicle X'), Category.travel);
-    expect(categoryFromWording('Rs 299 paid for mobile recharge'), Category.bills);
+    expect(categoryFromWording('Rs 85 deducted from FASTag for vehicle X'), Category.transport);
+    expect(categoryFromWording('Rs 299 paid for mobile recharge'), Category.mobile);
     expect(categoryFromWording('Rs 900 paid towards electricity bill'), Category.bills);
+    expect(categoryFromWording('Rs 900 debited towards EMI for your home loan'), Category.loans);
+    expect(categoryFromWording('Rs 900 spent. Fuel surcharge waived'), isNull);
     expect(categoryFromWording('Rs 900 debited from A/c XX1234 to DEMO'), isNull);
   });
 }

@@ -10,6 +10,7 @@ dependencies:
   drift: ^2.36.0
   flutter:
     sdk: flutter
+  flutter_onnxruntime: ^1.10.0
   flutter_secure_storage: ^11.2.0
   material_ui: ^1.1.0
   path: ^1.9.1
@@ -26,6 +27,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/category_model/
 
 # Bundles SQLite3MultipleCiphers instead of plain SQLite, so the database can be encrypted.
 hooks:

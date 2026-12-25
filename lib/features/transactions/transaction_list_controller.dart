@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
+import '../../categories/category_model.dart';
+import '../../categories/category_suggester.dart';
 import '../../data/app_database.dart';
 import '../../data/sms_importer.dart';
 import '../../parsing/categorise.dart';
@@ -11,28 +13,34 @@ import '../../sms/sms_reader.dart';
 import 'category_picker.dart';
 import 'transaction_format.dart';
 
-/// Uncategorised payments to one merchant, newest first. Without a merchant name, a payment is a
-/// group of its own.
+enum SuggesterState { loading, ready, unavailable }
+
+/// Payments to one merchant that the owner hasn't sorted, newest first. Without a merchant name, a
+/// payment is a group of its own.
 class UnsortedGroup {
-  UnsortedGroup(this.merchantKey, this.transactions);
+  UnsortedGroup(this.merchantKey, this.transactions, this.suggestion);
 
   final String? merchantKey;
   final List<SavedTransaction> transactions;
+  final Suggestion? suggestion;
+
+  /// The category that these payments have until the owner decides. Null when the app must ask.
+  Category? get suggested => suggestion?.sure;
 
   String get title => transactions.first.title;
 }
 
 /// The saved transactions, kept up to date with the SMS inbox.
 class TransactionListController extends ChangeNotifier {
-  TransactionListController(this._reader, this._database)
+  TransactionListController(this._reader, this._database, this._loadSuggester)
     : _importer = SmsImporter(_reader, _database) {
     _saved = _database.watchTransactions().listen((rows) {
       transactions = rows;
-      _categorise();
+      _update();
     });
     _choices = _database.watchMerchantCategories().listen((choices) {
       _merchantChoices = choices;
-      _categorise();
+      _update();
     });
     _incoming = _reader.incoming.listen(_importIncoming);
     unawaited(refresh());
@@ -40,21 +48,39 @@ class TransactionListController extends ChangeNotifier {
 
   final SmsReader _reader;
   final AppDatabase _database;
+  final Future<CategorySuggester> Function() _loadSuggester;
   final SmsImporter _importer;
   late final StreamSubscription<List<SavedTransaction>> _saved;
   late final StreamSubscription<Map<String, Category>> _choices;
   late final StreamSubscription<SmsMessage> _incoming;
   Map<String, Category>? _merchantChoices;
   Map<int, Category> _categories = const {};
+  Set<int> _suggestedIds = const {};
+
+  /// From the model, by merchantKey.
+  Map<String, Suggestion> _suggestions = const {};
+  CategorySuggester? _suggester;
+  bool _isSuggesting = false;
+  bool _suggestAgain = false;
   bool _disposed = false;
 
   /// Null until the database has answered.
   List<SavedTransaction>? transactions;
 
-  /// Most frequent merchants first.
+  SuggesterState suggesterState = SuggesterState.loading;
+  SuggestionAccuracy? suggestionAccuracy;
+
+  /// The ones without a suggestion first, then the most frequent merchants.
   List<UnsortedGroup> toSort = const [];
 
   Category? categoryOf(SavedTransaction transaction) => _categories[transaction.id];
+
+  /// The category is the model's guess, which the owner hasn't confirmed.
+  bool isSuggested(SavedTransaction transaction) => _suggestedIds.contains(transaction.id);
+
+  /// The model's best guesses for a payment without a certain category.
+  List<Category> guessesFor(SavedTransaction transaction) =>
+      _suggestions[merchantKey(transaction.merchant)]?.guesses ?? const [];
 
   /// What a cash entry with this description gets when the owner doesn't choose.
   Category? suggestCategory(String description) =>
@@ -70,13 +96,72 @@ class TransactionListController extends ChangeNotifier {
   Future<void> sortGroup(UnsortedGroup group, Category category) =>
       setCategory(group.transactions.first, (category: category, onlyThisOne: false));
 
+  void _update() {
+    _categorise();
+    unawaited(_updateSuggestions());
+  }
+
+  /// Runs once at a time, and again if something changed meanwhile.
+  Future<void> _updateSuggestions() async {
+    _suggestAgain = true;
+    if (_isSuggesting || suggesterState == SuggesterState.unavailable) return;
+    _isSuggesting = true;
+    try {
+      while (_suggestAgain && !_disposed) {
+        _suggestAgain = false;
+        await _suggest();
+      }
+    } on Object {
+      // Without the model, the app asks instead.
+      suggesterState = SuggesterState.unavailable;
+      _suggestions = const {};
+      if (!_disposed) _categorise();
+    } finally {
+      _isSuggesting = false;
+    }
+  }
+
+  Future<void> _suggest() async {
+    final transactions = this.transactions;
+    final merchantChoices = _merchantChoices;
+    if (transactions == null || merchantChoices == null) return;
+    final suggester = _suggester ??= await _loadSuggester();
+
+    // The model needs the name as it was written, because a key has no spaces.
+    final choices = <String, Category>{};
+    final unsorted = <String, String>{};
+    final chosenKeys = <String>{};
+    final unsortedKeys = {for (final group in toSort) group.merchantKey};
+    for (final t in transactions) {
+      final key = merchantKey(t.merchant);
+      if (key == null) continue;
+      final merchantChoice = merchantChoices[key];
+      // "Only this one" on an SMS says that the merchant is usually something else.
+      final choice = merchantChoice ?? (t.isCashEntry ? t.ownCategory : null);
+      if (choice != null) {
+        if (chosenKeys.add(key)) choices[t.merchant!] = choice;
+      } else if (unsortedKeys.contains(key)) {
+        unsorted.putIfAbsent(t.merchant!, () => key);
+      }
+    }
+    final result = await suggester.suggest(choices, unsorted.keys);
+    if (_disposed) return;
+    suggesterState = SuggesterState.ready;
+    suggestionAccuracy = result.accuracy;
+    _suggestions = {
+      for (final MapEntry(key: name, value: suggestion) in result.suggestions.entries)
+        unsorted[name]!: suggestion,
+    };
+    _categorise();
+  }
+
   void _categorise() {
     final transactions = this.transactions;
     final choices = _merchantChoices;
     if (transactions == null || choices == null) return;
-    _categories = chooseCategories(
-      transactions.map(
-        (t) => (
+    final inputs = [
+      for (final t in transactions)
+        (
           id: t.id,
           direction: t.direction,
           kind: t.kind,
@@ -86,19 +171,32 @@ class TransactionListController extends ChangeNotifier {
           ownCategory: t.ownCategory,
           wordingCategory: t.wordingCategory,
         ),
-      ),
+    ];
+    final certain = chooseCategories(inputs, choices);
+    _categories = chooseCategories(
+      inputs,
       choices,
+      suggestions: {
+        for (final MapEntry(:key, value: suggestion) in _suggestions.entries) key: ?suggestion.sure,
+      },
     );
+    _suggestedIds = _categories.keys.toSet().difference(certain.keys.toSet());
 
     final groups = <Object, UnsortedGroup>{};
     for (final t in transactions) {
-      if (!t.needsCategory || _categories.containsKey(t.id)) continue;
+      if (!t.needsCategory || certain.containsKey(t.id)) continue;
       final key = merchantKey(t.merchant);
-      groups.putIfAbsent(key ?? t.id, () => UnsortedGroup(key, [])).transactions.add(t);
+      groups
+          .putIfAbsent(key ?? t.id, () => UnsortedGroup(key, [], _suggestions[key]))
+          .transactions
+          .add(t);
     }
     // Groups start in list order, so equal sizes stay newest first.
     final sorted = groups.values.indexed.toList()
       ..sort((a, b) {
+        if ((a.$2.suggested == null) != (b.$2.suggested == null)) {
+          return a.$2.suggested == null ? -1 : 1;
+        }
         final byCount = b.$2.transactions.length.compareTo(a.$2.transactions.length);
         return byCount != 0 ? byCount : a.$1.compareTo(b.$1);
       });

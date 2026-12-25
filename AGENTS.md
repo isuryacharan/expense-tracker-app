@@ -30,7 +30,9 @@ Play Store release, no iOS version, no backend, no login.
 - Drift on SQLite3MultipleCiphers (set under `hooks` in `pubspec.yaml`), which replaced SQLCipher in
   Drift's docs. The key is in flutter_secure_storage
 - Charts are plain widgets, so there is no chart package
-- Later: an on-device ML package, chosen when it is needed
+- Category model: MiniLM (Apache-2.0, frozen) run by flutter_onnxruntime, plus a small layer in Dart
+  (`lib/categories`) that learns from the owner's choices. `tool/category_model/train.py` makes the
+  files in `assets/category_model`. Run it again after changing `names.txt` or the `Category` enum
 
 Check the current Flutter and package docs before using an API. Add packages with
 `flutter pub add <package>`, and only when a milestone needs them.
@@ -54,7 +56,7 @@ Work on one milestone at a time. Do not build ahead.
    payments and self-transfers. Give every transaction a `source` field (sms, notification, manual)
 3. Quick manual entry for cash, then optional notification capture from UPI apps, de-duplicated
    against SMS
-4. Categorise: the owner's past corrections, then rules, then ask
+4. Categorise: the owner's past corrections, then rules, then the model when it is sure, then ask
 5. Dashboard: monthly total, category split, trend, top merchants. The owner decided against
    backup and restore
-6. Small on-device ML model for unseen merchants
+6. Small on-device ML model for unseen merchants. It only sees the merchant's name

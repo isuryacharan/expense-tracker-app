@@ -48,16 +48,23 @@ class TransactionRows extends StatelessWidget {
     itemBuilder: (context, index) => _TransactionRow(
       transactions[index],
       category: controller.categoryOf(transactions[index]),
+      isSuggested: controller.isSuggested(transactions[index]),
       onTap: () => _open(context, transactions[index]),
     ),
   );
 }
 
 class _TransactionRow extends StatelessWidget {
-  const _TransactionRow(this.transaction, {required this.category, required this.onTap});
+  const _TransactionRow(
+    this.transaction, {
+    required this.category,
+    required this.isSuggested,
+    required this.onTap,
+  });
 
   final SavedTransaction transaction;
   final Category? category;
+  final bool isSuggested;
   final VoidCallback onTap;
 
   @override
@@ -80,7 +87,7 @@ class _TransactionRow extends StatelessWidget {
         children: [
           Text(details),
           if (category != null)
-            Text(category.label)
+            Text(isSuggested ? '${category.label} · Suggested' : category.label)
           else if (transaction.needsCategory)
             Text('Choose category', style: TextStyle(color: colors.primary)),
           if (transaction.needsReview) Text('Needs review', style: TextStyle(color: colors.error)),

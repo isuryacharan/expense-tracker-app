@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../categories/category_suggester.dart';
 import '../data/app_database.dart';
 import '../sms/sms_reader.dart';
 import 'overview/overview_screen.dart';
@@ -8,10 +9,16 @@ import 'transactions/transaction_list_screen.dart';
 
 /// The two tabs. Both show the same transactions, so they share a controller.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.reader, required this.database});
+  const HomeScreen({
+    super.key,
+    required this.reader,
+    required this.database,
+    required this.loadSuggester,
+  });
 
   final SmsReader reader;
   final AppDatabase database;
+  final Future<CategorySuggester> Function() loadSuggester;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -25,7 +32,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _controller = TransactionListController(widget.reader, widget.database);
+    _controller = TransactionListController(widget.reader, widget.database, widget.loadSuggester);
     _lifecycle = AppLifecycleListener(onResume: _controller.refresh);
   }
 

@@ -66,6 +66,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
       context,
       title: transaction.title,
       selected: current,
+      guesses: widget.controller.guessesFor(transaction),
       offerOnlyThisOne: merchantKey(transaction.merchant) != null,
     );
     if (choice != null) await widget.controller.setCategory(transaction, choice);
@@ -84,6 +85,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
           onTap: () => _chooseCategory(category),
           leading: Icon(category?.icon ?? Icons.label_outline),
           title: Text(category?.label ?? 'Choose category'),
+          subtitle: widget.controller.isSuggested(widget.transaction)
+              ? const Text('Suggested. Tap to confirm or change.')
+              : null,
           trailing: const Icon(Icons.chevron_right),
         ),
       );

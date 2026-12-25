@@ -87,8 +87,18 @@ class _OverviewScreenState extends State<OverviewScreen> {
               amount: formatTotal(merchant.minor),
             ),
         ],
-        if (summary.received != 0 || summary.withdrawn != 0 || summary.foreign.isNotEmpty) ...[
+        if (summary.invested != 0 ||
+            summary.received != 0 ||
+            summary.withdrawn != 0 ||
+            summary.foreign.isNotEmpty) ...[
           const _Heading('Not in the total'),
+          if (summary.invested != 0)
+            _AmountRow(
+              title: Category.investments.label,
+              subtitle: 'Tap to see the payments',
+              amount: formatTotal(summary.invested),
+              onTap: () => _openCategory(month, Category.investments),
+            ),
           if (summary.received != 0)
             _AmountRow(title: 'Money received', amount: formatTotal(summary.received)),
           if (summary.withdrawn != 0)
@@ -96,8 +106,28 @@ class _OverviewScreenState extends State<OverviewScreen> {
           for (final MapEntry(key: currency, value: minor) in summary.foreign.entries)
             _AmountRow(title: 'Spent in $currency', amount: formatTotal(minor, currency)),
         ],
+        if (_describeSuggestions() case final text?) ...[
+          const _Heading('Category suggestions'),
+          Text(text),
+        ],
       ],
     );
+  }
+
+  /// Null while the model is loading.
+  String? _describeSuggestions() {
+    if (widget.controller.suggesterState == SuggesterState.unavailable) {
+      return 'Suggestions don’t work on this phone, so the app asks about every new merchant.';
+    }
+    final accuracy = widget.controller.suggestionAccuracy;
+    if (accuracy == null) return null;
+    final (:choices, :suggested, :right) = accuracy;
+    if (choices < 10) {
+      return 'The app learns from the merchants you sort. After 10, you’ll see how often its '
+          'suggestions are right.';
+    }
+    return 'Tested on the $choices merchants you sorted: it would have suggested a category for '
+        '$suggested and been right about $right. It asks about the rest.';
   }
 
   DateTime _addMonths(DateTime month, int count) => DateTime(month.year, month.month + count);
@@ -116,7 +146,7 @@ class _OverviewScreenState extends State<OverviewScreen> {
     if (!months.containsKey(previous)) return null;
     final isCurrent = month == monthOf(now);
     final before = isCurrent
-        ? spentUntil(transactions, previous, now.day)
+        ? spentUntil(transactions, widget.controller.categoryOf, previous, now.day)
         : months[previous]!.spent;
     final difference = (months[month]?.spent ?? 0) - before;
     final name = shortMonth(previous);
@@ -272,15 +302,17 @@ class _CategoryBars extends StatelessWidget {
 }
 
 class _AmountRow extends StatelessWidget {
-  const _AmountRow({required this.title, required this.amount, this.subtitle});
+  const _AmountRow({required this.title, required this.amount, this.subtitle, this.onTap});
 
   final String title;
   final String? subtitle;
   final String amount;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => ListTile(
     contentPadding: EdgeInsets.zero,
+    onTap: onTap,
     title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: subtitle == null ? null : Text(subtitle!),
     trailing: Text(amount, style: Theme.of(context).textTheme.bodyLarge),

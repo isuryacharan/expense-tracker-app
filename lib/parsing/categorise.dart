@@ -1,22 +1,50 @@
 import 'parsed_transaction.dart';
 
-/// The names are stored in the database, so never rename or remove one without a migration.
-enum Category {
-  food('Food and dining'),
-  groceries('Groceries'),
-  travel('Travel and fuel'),
-  shopping('Shopping'),
-  bills('Bills and recharges'),
-  home('Rent and home'),
-  health('Health'),
-  entertainment('Entertainment'),
-  education('Education'),
-  family('Family and friends'),
-  other('Other');
+enum CategoryGroup {
+  everyday('Everyday'),
+  gettingAround('Getting around'),
+  home('Home'),
+  life('Life'),
+  money('Money'),
+  rest('Everything else');
 
-  const Category(this.label);
+  const CategoryGroup(this.label);
 
   final String label;
+}
+
+/// The names are stored in the database, so never rename or remove one without a migration.
+enum Category {
+  food('Food and dining', CategoryGroup.everyday),
+  groceries('Groceries', CategoryGroup.everyday),
+  shopping('Shopping', CategoryGroup.everyday),
+  personalCare('Personal care and fitness', CategoryGroup.everyday),
+  fuel('Fuel', CategoryGroup.gettingAround),
+  transport('Local transport', CategoryGroup.gettingAround),
+  travel('Travel', CategoryGroup.gettingAround),
+  home('Rent and home', CategoryGroup.home),
+  homeServices('Home services', CategoryGroup.home),
+  bills('Bills and utilities', CategoryGroup.home),
+  mobile('Mobile and internet', CategoryGroup.home),
+  health('Health', CategoryGroup.life),
+  education('Education', CategoryGroup.life),
+  entertainment('Entertainment', CategoryGroup.life),
+  subscriptions('Subscriptions', CategoryGroup.life),
+  family('Family and friends', CategoryGroup.life),
+  gifts('Gifts and donations', CategoryGroup.life),
+  insurance('Insurance', CategoryGroup.money),
+  loans('Loans and EMIs', CategoryGroup.money),
+
+  /// Still the owner's money, so it isn't counted as spent.
+  investments('Investments and savings', CategoryGroup.money),
+  taxes('Taxes and government fees', CategoryGroup.money),
+  charges('Bank charges', CategoryGroup.money),
+  other('Other', CategoryGroup.rest);
+
+  const Category(this.label, this.group);
+
+  final String label;
+  final CategoryGroup group;
 }
 
 /// The parts of a saved transaction that choosing a category needs.
@@ -49,16 +77,20 @@ bool isSpending(Direction direction, TransactionKind kind, {required bool isSelf
     direction == Direction.debit && kind == TransactionKind.payment && !isSelfTransfer;
 
 /// The category of each transaction that has one: the owner's choice for it, then their choice for
-/// the merchant, then the built-in rules. A refund takes the category of the original payment.
+/// the merchant, then the built-in rules, then [suggestions] from the model. Both maps are by
+/// [merchantKey]. A refund takes the category of the original payment.
 Map<int, Category> chooseCategories(
   Iterable<CategoryInput> transactions,
-  Map<String, Category> merchantChoices,
-) {
+  Map<String, Category> merchantChoices, {
+  Map<String, Category> suggestions = const {},
+}) {
   final categories = <int, Category>{};
   for (final t in transactions) {
     if (!isSpending(t.direction, t.kind, isSelfTransfer: t.isSelfTransfer)) continue;
     final category =
-        t.ownCategory ?? automaticCategory(t.merchant, merchantChoices, wording: t.wordingCategory);
+        t.ownCategory ??
+        automaticCategory(t.merchant, merchantChoices, wording: t.wordingCategory) ??
+        suggestions[merchantKey(t.merchant)];
     if (category != null) categories[t.id] = category;
   }
   for (final t in transactions) {
@@ -87,8 +119,34 @@ Category? _firstMatch(List<(Category, RegExp)> rules, String text) =>
 RegExp _pattern(String source) => RegExp(source, caseSensitive: false);
 
 // The first match wins, so "Swiggy Instamart" is groceries. Names that could mean several things,
-// such as a bare "Amazon Pay" or "Reliance", are left for the owner.
+// such as a bare "Amazon Pay" or "Reliance", are left for the model or the owner.
 final _merchantRules = [
+  (
+    Category.subscriptions,
+    _pattern(
+      r'netflix|hotstar|spotify|sony ?liv|\bzee5\b|prime video|amazon prime|youtube|'
+      r'\bicloud\b|google one|\bsubscription\b',
+    ),
+  ),
+  (
+    Category.insurance,
+    _pattern(r'\blic of india\b|policybazaar|\b(insurance|life insurance|insurance premium)\b'),
+  ),
+  (
+    Category.loans,
+    _pattern(r'bajaj fin(ance|serv)|muthoot fin|kreditbee|\b(emi|loan|housing finance)\b'),
+  ),
+  (
+    Category.investments,
+    _pattern(
+      r'zerodha|\bgroww\b|upstox|indmoney|\bkuvera\b|angel one|indian clearing corp|'
+      r'\b(mutual funds?|sip|ppf|nps|fixed deposit|recurring deposit)\b',
+    ),
+  ),
+  (
+    Category.taxes,
+    _pattern(r'\b(income tax|property tax|gst payment|challan|parivahan|passport seva)\b'),
+  ),
   (
     Category.groceries,
     _pattern(
@@ -106,34 +164,49 @@ final _merchantRules = [
     ),
   ),
   (
+    Category.fuel,
+    _pattern(
+      r'\bhpcl\b|\bbpcl\b|\biocl\b|indian ?oil|bharat petroleum|hindustan petroleum|nayara|'
+      r'\b(petrol|petroleum|diesel|fuels?|filling station)\b',
+    ),
+  ),
+  (
     Category.travel,
     _pattern(
-      r'\buber\b|olacabs|ola cabs|rapido|irctc|redbus|make ?my ?trip|goibibo|ixigo|cleartrip|'
-      r'yatra|indigo|air ?india|spicejet|akasa|\bhpcl\b|\bbpcl\b|\biocl\b|indian ?oil|'
-      r'bharat petroleum|hindustan petroleum|\b(petrol|diesel|fuels?|filling station|toll|metro|'
-      r'parking|taxi|auto|cab|bus|train|railways?)\b',
+      r'irctc|redbus|make ?my ?trip|goibibo|ixigo|cleartrip|yatra|\bindigo\b|air ?india|spicejet|'
+      r'akasa|\boyo\b|airbnb|booking\.com|\b(train|railways?|flight|airlines?|resorts?)\b',
+    ),
+  ),
+  (
+    Category.transport,
+    _pattern(
+      r'\buber\b|olacabs|ola cabs|rapido|fastag|namma yatri|'
+      r'\b(toll|metro|parking|taxi|auto|cab|bus)\b',
     ),
   ),
   (
     Category.health,
     _pattern(
       r'apollo|pharmeasy|netmeds|\b1 ?mg\b|medplus|practo|\b(pharmacy|pharma|medicals?|medicines?|'
-      r'chemists?|hospital|clinic|diagnostics?|dental|doctor)\b',
+      r'chemists?|hospitals?|clinic|diagnostics?|dental|doctor)\b',
     ),
   ),
   (
     Category.entertainment,
+    _pattern(r'book ?my ?show|\bpvr\b|\binox\b|cinepolis|playstation|\b(cinemas?|movies?)\b'),
+  ),
+  (
+    Category.mobile,
     _pattern(
-      r'netflix|hotstar|spotify|book ?my ?show|sony ?liv|\bzee5\b|prime video|youtube|pvr|inox|'
-      r'cinepolis|playstation|\b(cinemas?|movies?)\b',
+      r'airtel|\bjio\b|vodafone|\bvi\b|bsnl|tata ?play|tata ?sky|dish ?tv|act fibernet|'
+      r'\b(broadband|recharge|wifi)\b',
     ),
   ),
   (
     Category.bills,
     _pattern(
-      r'airtel|\bjio\b|vodafone|\bvi\b|bsnl|tata ?play|tata ?sky|dish ?tv|act fibernet|bescom|'
-      r'tneb|tangedco|msedcl|mahavitaran|\bbses\b|torrent power|adani electricity|tata power|'
-      r'indane|\b(electricity|broadband|recharge|water bill|gas bill)\b',
+      r'bescom|tneb|tangedco|msedcl|mahavitaran|\bbses\b|torrent power|adani electricity|'
+      r'tata power|indane|\b(electricity|water bill|gas bill)\b',
     ),
   ),
   (
@@ -149,16 +222,24 @@ final _merchantRules = [
       r'udemy|coursera|byju|unacademy|\b(school|college|university|tuition|academy|vidyalaya)\b',
     ),
   ),
-  (Category.home, _pattern(r'nobroker|urban ?company|\b(rent|house ?rent|society maintenance)\b')),
+  (Category.personalCare, _pattern(r'\bcult ?fit\b|\b(gym|salon|haircut|barber)\b')),
+  (Category.homeServices, _pattern(r'urban ?company|\b(plumber|electrician|laundry|maid)\b')),
+  (Category.home, _pattern(r'nobroker|\b(rent|house ?rent|society maintenance)\b')),
 ];
 
 final _wordingRules = [
-  (Category.travel, _pattern(r'\b(fastag|toll plaza|petrol|fuel)\b')),
+  (Category.loans, _pattern(r'\bloan emi\b|\bemi (?:for|of|towards) (?:\S+ ){0,4}loan\b')),
+  (Category.insurance, _pattern(r'\binsurance premium\b')),
+  (Category.investments, _pattern(r'\bsip (?:instal|purchase)')),
+  (Category.transport, _pattern(r'\b(fastag|toll plaza)\b')),
+  // Card messages also mention surcharges on other payments.
+  (Category.fuel, _pattern(r'\bpetrol\b|\bfuel\b(?! surcharge)')),
   (
-    Category.bills,
+    Category.mobile,
     _pattern(
       r'\b(mobile|prepaid|postpaid|dth) (?:\w+ ){0,2}(recharge|bill)|\brecharge of\b|'
-      r'\b(electricity|broadband|water|gas|landline) bill\b',
+      r'\b(broadband|landline) bill\b',
     ),
   ),
+  (Category.bills, _pattern(r'\b(electricity|water|gas) bill\b')),
 ];

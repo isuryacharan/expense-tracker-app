@@ -76,6 +76,20 @@ void main() {
     expect(month.foreign, {'USD': 1299});
   });
 
+  test('investments are not spending', () {
+    final transactions = [
+      _tx(1, 5000, category: Category.investments, merchant: 'FUND'),
+      _refund(2, 1000, of: 1, category: Category.investments),
+      _tx(3, 100, category: Category.food),
+    ];
+    final month = _summarise(transactions)[january]!;
+    expect((month.spent, month.invested), (100, 4000));
+    expect(month.byCategory, {Category.food: 100});
+    expect(month.transactions[Category.investments], hasLength(2));
+    expect(month.topMerchants(5), isEmpty);
+    expect(spentUntil(transactions, (t) => t.ownCategory, january, 31), 100);
+  });
+
   test('ignores transfers, card bills and failed payments', () {
     expect(
       _summarise([
@@ -132,7 +146,7 @@ void main() {
       _tx(2, 200, on: DateTime(2026, 1, 6)),
       _tx(3, 400, on: february),
     ];
-    expect(spentUntil(transactions, january, 5), 100);
-    expect(spentUntil(transactions, january, 31), 300);
+    expect(spentUntil(transactions, (t) => t.ownCategory, january, 5), 100);
+    expect(spentUntil(transactions, (t) => t.ownCategory, january, 31), 300);
   });
 }
