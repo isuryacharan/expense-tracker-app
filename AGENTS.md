@@ -29,7 +29,8 @@ Play Store release, no iOS version, no backend, no login.
 - permission_handler for the SMS permission
 - Drift on SQLite3MultipleCiphers (set under `hooks` in `pubspec.yaml`), which replaced SQLCipher in
   Drift's docs. The key is in flutter_secure_storage
-- Later: a chart package and an on-device ML package, chosen when they are needed
+- Charts are plain widgets, so there is no chart package
+- Later: an on-device ML package, chosen when it is needed
 
 Check the current Flutter and package docs before using an API. Add packages with
 `flutter pub add <package>`, and only when a milestone needs them.
@@ -54,5 +55,6 @@ Work on one milestone at a time. Do not build ahead.
 3. Quick manual entry for cash, then optional notification capture from UPI apps, de-duplicated
    against SMS
 4. Categorise: the owner's past corrections, then rules, then ask
-5. Dashboard: monthly total, category split, trend, top merchants; plus backup export
+5. Dashboard: monthly total, category split, trend, top merchants. The owner decided against
+   backup and restore
 6. Small on-device ML model for unseen merchants

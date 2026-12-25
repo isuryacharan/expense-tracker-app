@@ -1,0 +1,138 @@
+import 'package:expense_tracker/data/app_database.dart';
+import 'package:expense_tracker/features/overview/spending_summary.dart';
+import 'package:expense_tracker/parsing/categorise.dart';
+import 'package:expense_tracker/parsing/parsed_transaction.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+SavedTransaction _tx(
+  int id,
+  int amountMinor, {
+  DateTime? on,
+  Direction direction = Direction.debit,
+  TransactionKind kind = TransactionKind.payment,
+  String currency = 'INR',
+  String? merchant,
+  Category? category,
+  int? relatedTo,
+  bool isSelfTransfer = false,
+  bool needsReview = false,
+}) => SavedTransaction(
+  id: id,
+  amountMinor: amountMinor,
+  currency: currency,
+  direction: direction,
+  kind: kind,
+  merchant: merchant,
+  occurredAt: on ?? DateTime(2026, 1, 5),
+  needsReview: needsReview,
+  source: TransactionSource.sms,
+  receivedAt: on ?? DateTime(2026, 1, 5),
+  ownCategory: category,
+  relatedTo: relatedTo,
+  isSelfTransfer: isSelfTransfer,
+);
+
+SavedTransaction _refund(int id, int amountMinor, {int? of, DateTime? on, Category? category}) =>
+    _tx(
+      id,
+      amountMinor,
+      on: on,
+      direction: Direction.credit,
+      kind: TransactionKind.refund,
+      relatedTo: of,
+      category: category,
+    );
+
+Map<DateTime, MonthSummary> _summarise(List<SavedTransaction> transactions) =>
+    summariseMonths(transactions, (t) => t.ownCategory);
+
+void main() {
+  final january = DateTime(2026);
+  final february = DateTime(2026, 2);
+
+  test('adds spending by month and category', () {
+    final months = _summarise([
+      _tx(1, 10050, category: Category.food),
+      _tx(2, 5000, category: Category.food, on: DateTime(2026, 1, 31, 23, 59)),
+      _tx(3, 700, needsReview: true),
+      _tx(4, 900, on: february, category: Category.health),
+    ]);
+    expect(months.keys, unorderedEquals([january, february]));
+    expect(months[january]!.spent, 15750);
+    expect(months[january]!.byCategory, {Category.food: 15050, null: 700});
+    expect(months[january]!.transactions[Category.food]!.map((t) => t.id), [1, 2]);
+    expect(months[january]!.needsReview, 1);
+    expect(months[february]!.spent, 900);
+  });
+
+  test('keeps income, withdrawals and foreign money out of the total', () {
+    final month = _summarise([
+      _tx(1, 500000, direction: Direction.credit),
+      _tx(2, 200000, kind: TransactionKind.cashWithdrawal),
+      _tx(3, 1299, currency: 'USD'),
+      _tx(4, 100),
+    ])[january]!;
+    expect((month.spent, month.received, month.withdrawn), (100, 500000, 200000));
+    expect(month.foreign, {'USD': 1299});
+  });
+
+  test('ignores transfers, card bills and failed payments', () {
+    expect(
+      _summarise([
+        _tx(1, 100, isSelfTransfer: true),
+        _tx(2, 100, isSelfTransfer: true, direction: Direction.credit),
+        _tx(3, 100, kind: TransactionKind.transfer),
+        _tx(4, 100, kind: TransactionKind.failed),
+      ]),
+      isEmpty,
+    );
+  });
+
+  group('refunds', () {
+    test('count in the month they arrive', () {
+      final months = _summarise([
+        _refund(2, 1000, of: 1, on: february, category: Category.shopping),
+        _tx(1, 1000, category: Category.shopping),
+      ]);
+      expect(months[january]!.spent, 1000);
+      expect(months[february]!.spent, -1000);
+      expect(months[february]!.byCategory, {Category.shopping: -1000});
+    });
+    test('undo what the original did', () {
+      final month = _summarise([
+        _tx(1, 100, kind: TransactionKind.failed),
+        _refund(2, 100, of: 1),
+        _tx(3, 5000, kind: TransactionKind.cashWithdrawal),
+        _refund(4, 5000, of: 3),
+      ])[january]!;
+      expect((month.spent, month.withdrawn, month.received), (0, 0, 0));
+    });
+    test('without an original are still subtracted', () {
+      expect(_summarise([_tx(1, 900), _refund(2, 300)])[january]!.spent, 600);
+    });
+  });
+
+  test('top merchants combine spellings and subtract refunds', () {
+    final month = _summarise([
+      _tx(1, 500, merchant: 'DEMO STORE'),
+      _tx(2, 700, merchant: 'Demo Store'),
+      _tx(3, 1000, merchant: 'OTHER'),
+      _tx(4, 9000),
+      _tx(5, 50, merchant: 'SMALL'),
+    ])[january]!;
+    expect(month.topMerchants(2), [
+      (name: 'DEMO STORE', minor: 1200, payments: 2),
+      (name: 'OTHER', minor: 1000, payments: 1),
+    ]);
+  });
+
+  test('spentUntil stops at the given day', () {
+    final transactions = [
+      _tx(1, 100, on: DateTime(2026, 1, 5, 23)),
+      _tx(2, 200, on: DateTime(2026, 1, 6)),
+      _tx(3, 400, on: february),
+    ];
+    expect(spentUntil(transactions, january, 5), 100);
+    expect(spentUntil(transactions, january, 31), 300);
+  });
+}

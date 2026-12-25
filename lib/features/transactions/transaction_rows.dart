@@ -1,0 +1,100 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../data/app_database.dart';
+import '../../parsing/categorise.dart';
+import '../../parsing/parsed_transaction.dart';
+import '../../sms/sms_reader.dart';
+import 'cash_entry_screen.dart';
+import 'transaction_detail_screen.dart';
+import 'transaction_format.dart';
+import 'transaction_list_controller.dart';
+
+/// A scrolling list of transactions. Tapping one opens it.
+class TransactionRows extends StatelessWidget {
+  const TransactionRows({
+    super.key,
+    required this.transactions,
+    required this.reader,
+    required this.database,
+    required this.controller,
+  });
+
+  final List<SavedTransaction> transactions;
+  final SmsReader reader;
+  final AppDatabase database;
+  final TransactionListController controller;
+
+  void _open(BuildContext context, SavedTransaction transaction) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => transaction.isCashEntry
+          ? CashEntryScreen(database: database, controller: controller, entry: transaction)
+          : TransactionDetailScreen(
+              transaction: transaction,
+              reader: reader,
+              database: database,
+              controller: controller,
+            ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListView.separated(
+    physics: const AlwaysScrollableScrollPhysics(),
+    // Leaves room to scroll the last row above the add button.
+    padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 88),
+    itemCount: transactions.length,
+    separatorBuilder: (_, _) => const Divider(height: 1),
+    itemBuilder: (context, index) => _TransactionRow(
+      transactions[index],
+      category: controller.categoryOf(transactions[index]),
+      onTap: () => _open(context, transactions[index]),
+    ),
+  );
+}
+
+class _TransactionRow extends StatelessWidget {
+  const _TransactionRow(this.transaction, {required this.category, required this.onTap});
+
+  final SavedTransaction transaction;
+  final Category? category;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final category = this.category;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    // Failed payments and own transfers aren't spending, so they stand back.
+    final isMuted = transaction.isFailed || transaction.isTransfer;
+    final details = [
+      formatDate(transaction.occurredAt),
+      transaction.kindLabel,
+      if (transaction.account != null) '•• ${transaction.account}',
+    ].join(' · ');
+    return ListTile(
+      onTap: onTap,
+      title: Text(transaction.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(details),
+          if (category != null)
+            Text(category.label)
+          else if (transaction.needsCategory)
+            Text('Choose category', style: TextStyle(color: colors.primary)),
+          if (transaction.needsReview) Text('Needs review', style: TextStyle(color: colors.error)),
+        ],
+      ),
+      trailing: Text(
+        transaction.signedAmount,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: isMuted
+              ? colors.onSurfaceVariant
+              : (transaction.direction == Direction.credit ? colors.primary : colors.onSurface),
+          decoration: transaction.isFailed ? TextDecoration.lineThrough : null,
+        ),
+      ),
+    );
+  }
+}

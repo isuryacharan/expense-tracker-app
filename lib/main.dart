@@ -3,8 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'data/app_database.dart';
 import 'data/encrypted_database.dart';
 import 'features/database/database_gate.dart';
+import 'features/home_screen.dart';
 import 'features/permission/permission_gate.dart';
-import 'features/transactions/transaction_list_screen.dart';
 import 'sms/sms_reader.dart';
 
 void main() => runApp(
@@ -38,7 +38,7 @@ class ExpenseTrackerApp extends StatelessWidget {
         child: DatabaseGate(
           openDatabase: openDatabase,
           deleteDatabase: deleteDatabase,
-          builder: (database) => TransactionListScreen(reader: reader, database: database),
+          builder: (database) => HomeScreen(reader: reader, database: database),
         ),
       ),
     );

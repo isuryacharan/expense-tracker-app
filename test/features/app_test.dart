@@ -29,9 +29,18 @@ void main() {
     deleteDatabase: () async => deletions++,
   );
 
+  /// Does nothing while the permission or database screen covers the tabs.
+  Future<void> openTab(WidgetTester tester, String label) async {
+    final tab = find.widgetWithText(NavigationDestination, label);
+    if (tab.evaluate().isEmpty) return;
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+  }
+
   Future<void> openApp(WidgetTester tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
+    await openTab(tester, 'Transactions');
   }
 
   /// Newest first by distance from the top of the screen.
@@ -48,6 +57,7 @@ void main() {
 
       await tester.tap(find.widgetWithText(FilledButton, 'Allow SMS access'));
       await tester.pumpAndSettle();
+      await openTab(tester, 'Transactions');
       expect(find.text('−₹1.00'), findsOneWidget);
     });
 
@@ -108,6 +118,7 @@ void main() {
       await tester.tap(find.text('Delete'));
       await tester.pumpAndSettle();
       expect(deletions, 1);
+      await openTab(tester, 'Transactions');
       expect(find.text('−₹1.00'), findsOneWidget);
     });
   });
@@ -363,6 +374,62 @@ void main() {
       await openApp(tester);
       expect(find.text('Choose category'), findsNothing);
       expect(find.textContaining('To sort'), findsNothing);
+    });
+  });
+
+  group('overview', () {
+    final now = DateTime.now();
+    SmsMessage sms(int id, DateTime at, String body) =>
+        SmsMessage(id: '$id', sender: 'AD-DEMOBK-S', body: body, receivedAt: at);
+    final lastMonth = DateTime(now.year, now.month - 1);
+    String monthName(DateTime month) => '${shortMonth(month)} ${month.year}';
+
+    testWidgets('shows totals, and opens a category', (tester) async {
+      tester.view.physicalSize = const Size(1080, 4800);
+      addTearDown(tester.view.reset);
+      reader.inbox = [
+        sms(1, now, 'Rs 300 debited from A/c XX1234 to NETFLIX'),
+        sms(2, now, 'Rs 200 debited from A/c XX1234 to DEMO PERSON'),
+        sms(3, now, 'Rs 9,000 credited to A/c XX1234 from DEMO EMPLOYER'),
+        sms(4, now, 'Rs 2,000 withdrawn from A/c XX1234 at DEMO ATM'),
+        sms(5, lastMonth, 'Rs 100 debited from A/c XX1234 to NETFLIX'),
+      ];
+      await openApp(tester);
+      await openTab(tester, 'Overview');
+      expect(find.text('₹500.00'), findsOneWidget);
+      expect(find.textContaining('₹400.00 more than by this day in'), findsOneWidget);
+      expect(find.text('₹9,000.00'), findsOneWidget);
+      expect(find.text('₹2,000.00'), findsOneWidget);
+      expect(top(tester, 'Entertainment'), lessThan(top(tester, 'Not sorted')));
+
+      await tester.tap(find.text('Entertainment'));
+      await tester.pumpAndSettle();
+      expect(find.text('NETFLIX'), findsOneWidget);
+      expect(find.text('DEMO PERSON'), findsNothing);
+    });
+
+    testWidgets('changes month with the arrows and the chart', (tester) async {
+      reader.inbox = [
+        sms(1, now, 'Rs 300 debited from A/c XX1234 to NETFLIX'),
+        sms(2, lastMonth, 'Rs 100 debited from A/c XX1234 to DEMO STORE'),
+      ];
+      await openApp(tester);
+      await openTab(tester, 'Overview');
+      expect(find.text(monthName(now)), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+      expect(find.text(monthName(lastMonth)), findsOneWidget);
+      expect(find.text('₹100.00'), findsWidgets);
+      final previous = find.ancestor(
+        of: find.byIcon(Icons.chevron_left),
+        matching: find.byType(IconButton),
+      );
+      expect(tester.widget<IconButton>(previous).onPressed, isNull);
+
+      await tester.tap(find.text(shortMonth(now)));
+      await tester.pumpAndSettle();
+      expect(find.text(monthName(now)), findsOneWidget);
     });
   });
 

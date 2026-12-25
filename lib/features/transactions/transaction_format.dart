@@ -13,6 +13,13 @@ String formatMoney(int minor, String currency) {
   return isRupees ? '₹$amount' : '$currency $amount';
 }
 
+/// Like [formatMoney], with a minus sign for a negative total.
+String formatTotal(int minor, [String currency = 'INR']) =>
+    '${minor < 0 ? '−' : ''}${formatMoney(minor.abs(), currency)}';
+
+/// For example "Jan".
+String shortMonth(DateTime month) => _months[month.month - 1];
+
 const _months = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
