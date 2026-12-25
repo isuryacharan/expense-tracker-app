@@ -209,6 +209,13 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
       body.position += body.velocity * dt;
       body.stretchSpeed += (body.stretch * -260 - body.stretchSpeed * 14) * dt;
       body.stretch += body.stretchSpeed * dt;
+      // Many bumps in a row add up.
+      final stretch = body.stretch.distance;
+      if (stretch > largestStretch) {
+        body
+          ..stretch *= largestStretch / stretch
+          ..stretchSpeed = Offset.zero;
+      }
     }
     for (var round = 0; round < 4; round++) {
       for (var i = 0; i < _bodies.length; i++) {

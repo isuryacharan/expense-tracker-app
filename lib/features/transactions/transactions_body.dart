@@ -11,10 +11,18 @@ import 'transaction_list_controller.dart';
 /// Handles loading, errors and an empty list, then shows [builder]. It must return a scrolling
 /// widget, so that pull to refresh works.
 class TransactionsBody extends StatefulWidget {
-  const TransactionsBody({super.key, required this.controller, required this.builder});
+  const TransactionsBody({
+    super.key,
+    required this.controller,
+    required this.builder,
+    this.canPull = true,
+  });
 
   final TransactionListController controller;
   final Widget Function(BuildContext context, List<SavedTransaction> transactions) builder;
+
+  /// Whether pulling down checks for messages. An empty list can always be pulled.
+  final bool canPull;
 
   @override
   State<TransactionsBody> createState() => _TransactionsBodyState();
@@ -47,6 +55,8 @@ class _TransactionsBodyState extends State<TransactionsBody> {
         Positioned.fill(
           child: RefreshIndicator.noSpinner(
             onRefresh: controller.refresh,
+            notificationPredicate: (notification) =>
+                notification.depth == 0 && (widget.canPull || transactions.isEmpty),
             onStatusChange: (status) =>
                 setState(() => _refresh = status == RefreshIndicatorStatus.done ? null : status),
             child: transactions.isEmpty

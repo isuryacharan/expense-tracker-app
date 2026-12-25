@@ -790,6 +790,23 @@ void main() {
       expect(find.text('ZERODHA'), findsOneWidget);
     });
 
+    testWidgets('dragging the drawer up does not check for messages', (tester) async {
+      reader.inbox = [sms(1, now, 'Rs 300 debited from A/c XX1234 to NETFLIX')];
+      await openApp(tester);
+      await openTab(tester, 'Overview');
+      final handle = tester.getCenter(find.byKey(const Key('drawer handle')));
+      final finger = await tester.startGesture(handle);
+      for (var i = 0; i < 30; i++) {
+        await finger.moveBy(const Offset(0, -18));
+        await tester.pump(const Duration(milliseconds: 16));
+        // Off the screen until something is pulled.
+        expect(find.text('Pull to check').hitTestable(), findsNothing);
+      }
+      await finger.up();
+      await tester.pumpAndSettle();
+      expect(find.text('By category').hitTestable(), findsOneWidget);
+    });
+
     testWidgets('the chart follows an older month', (tester) async {
       final old = DateTime(now.year, now.month - 6);
       reader.inbox = [sms(1, old, 'Rs 100 debited from A/c XX1234 to DEMO STORE')];

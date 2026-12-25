@@ -74,6 +74,8 @@ class _OverviewScreenState extends State<OverviewScreen> {
     ),
     child: TransactionsBody(
       controller: widget.controller,
+      // The drawer's scrolling isn't a pull.
+      canPull: false,
       builder: (context, _) => _buildContent(context, widget.controller.filteredTransactions),
     ),
   );

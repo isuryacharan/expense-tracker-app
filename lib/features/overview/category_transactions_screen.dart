@@ -67,7 +67,7 @@ class _CategoryTransactionsScreenState extends State<CategoryTransactionsScreen>
       final transactions = summary?.transactions[category] ?? const [];
       return buildSelectionScope(
         child: AppPage(
-          background: _CategoryGround(category),
+          background: _CategoryGround(category, _entrance),
           hasDarkTop: category != null,
           bar: selectedIds != null
               ? buildSelectionBar()
@@ -108,9 +108,10 @@ class _CategoryTransactionsScreenState extends State<CategoryTransactionsScreen>
 
 /// The category's colour, fading into the page.
 class _CategoryGround extends StatelessWidget {
-  const _CategoryGround(this.category);
+  const _CategoryGround(this.category, this.entrance);
 
   final Category? category;
+  final Animation<double> entrance;
 
   @override
   Widget build(BuildContext context) {
@@ -127,7 +128,7 @@ class _CategoryGround extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const GroundView(Ground.overview),
-        if (category != null)
+        if (category != null) ...[
           DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -138,6 +139,12 @@ class _CategoryGround extends StatelessWidget {
               ),
             ),
           ),
+          // All colour while the bubble grows, so that it keeps its look until it is the page.
+          FadeTransition(
+            opacity: ReverseAnimation(entrance),
+            child: ColoredBox(color: top),
+          ),
+        ],
       ],
     );
   }

@@ -17,6 +17,9 @@ Future<void> loadBubbleShader() async {
 /// A coloured light on a bubble's edge, from the bubble in that [direction].
 typedef NearLight = ({Offset direction, double strength, Color color});
 
+/// More stretch than this would leave the area that a bubble is drawn in.
+const largestStretch = 0.42;
+
 /// What a bubble looks like, apart from where it is.
 class BubblePaint {
   BubblePaint(this.color, {this.isClear = false});
