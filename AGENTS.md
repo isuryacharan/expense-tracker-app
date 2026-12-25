@@ -20,7 +20,10 @@ Play Store release, no iOS version, no backend, no login.
 ## Stack
 
 - Flutter stable, Android only, Dart with strict analysis
-- SMS access: Kotlin in the app's `android/` folder, over a MethodChannel and an EventChannel
+- SMS access: Kotlin in the app's `android/` folder, over a MethodChannel and an EventChannel.
+  The pub.dev SMS packages were checked and rejected: they read on the main thread, log message text
+  or corrupt long messages
+- permission_handler for the SMS permission
 - From milestone 2: Drift on SQLCipher; encryption key in flutter_secure_storage
 - Later: a chart package and an on-device ML package, chosen when they are needed
 

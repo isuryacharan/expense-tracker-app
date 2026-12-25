@@ -1,0 +1,121 @@
+/// Decides whether an SMS reports a real money movement (or a failed attempt at one).
+///
+/// The order matters: OTPs are rejected first, then messages from people. After that a message
+/// needs an amount, a completed-transaction word and a sign that a bank, card, wallet, UPI or
+/// FASTag is involved. Adverts and bill reminders often mention all three, so messages that look
+/// like those need stronger proof.
+bool isLikelyTransactionSms(String sender, String body) {
+  if (isOtpSms(body) || _isPersonalSender(sender)) return false;
+
+  final fullText = body.replaceAll(RegExp(r'\s+'), ' ');
+  final text = _removeHypotheticals(fullText);
+  if (!_amount.hasMatch(text)) return false;
+
+  final hasMovement = _movement.hasMatch(text);
+  if (!hasMovement && !_attempt.hasMatch(text)) return false;
+
+  final hasReference =
+      _accountNumber.hasMatch(text) || _vehicle.hasMatch(text) || _paymentRef.hasMatch(text);
+  if (_reminder.hasMatch(fullText)) return hasReference && _accountMovement.hasMatch(text);
+  if (_promo.hasMatch(fullText)) return hasReference && hasMovement;
+
+  return hasReference || _financeWord.hasMatch(text) || _financeSender.hasMatch(sender);
+}
+
+/// True for messages that carry a one-time code. These must never be stored.
+bool isOtpSms(String body) {
+  if (_codeFirst.hasMatch(body)) return true;
+  // Banks add "never share your OTP" to real transaction alerts, so ignore that advice.
+  return body
+      .split(RegExp(r'[.!?;,\n]+(?:\s|$)|\s-\s'))
+      .where((clause) => !_isSafetyAdvice(clause))
+      .any(_otpWord.hasMatch);
+}
+
+bool _isSafetyAdvice(String clause) =>
+    _pattern(r"\b(never|not|don['’]?t|no ?one|nobody)\b").hasMatch(clause) &&
+    _pattern(r'\b(share|ask|asks|disclose|reveal|tell|forward)\b').hasMatch(clause) &&
+    !_pattern(r'\b\d{4,8}\b').hasMatch(clause);
+
+/// Banks use names or short codes. A full phone number means a person.
+bool _isPersonalSender(String sender) =>
+    !_pattern('[a-z]').hasMatch(sender) && sender.replaceAll(RegExp(r'\D'), '').length >= 10;
+
+/// Drops phrases about money that has not moved, such as "will be debited" or "if already paid".
+String _removeHypotheticals(String text) =>
+    _hypotheticals.fold(text, (result, phrase) => result.replaceAll(phrase, ' '));
+
+RegExp _pattern(String source) => RegExp(source, caseSensitive: false);
+
+final _hypotheticals = [
+  _pattern(
+    r'\b(will|shall|would|can|could|may|might|must|to|not|cannot)\s+(?:\w+\s+)?(?:be|been|get)\s+'
+    r'(?:\w+\s+)?(debited|credited|deducted|charged|paid|refunded|reversed|transferred|added|'
+    r'deposited|received|converted)\b',
+  ),
+  _pattern(
+    r'\b(if|unless|once|when|in case)\b[^.!?]{0,40}?\b(paid|debited|credited|received|spent)\b',
+  ),
+  _pattern(r'\b(get|earn|win|receive)\b[^.!?]{0,60}?\b(credited|refunded|added|deposited)\b'),
+];
+
+final _otpWord = _pattern(
+  r'\b(otp|o\.t\.p|one[\s-]?time[\s-]?(password|passcode|pass code|pin|code)|'
+  r'(verification|security|login|log-in|authentication|authorisation|authorization|access|'
+  r'confirmation|secret)\s+(code|pin)|passcode)\b',
+);
+final _codeFirst = _pattern(r'^\W*\d{4,8}\s+is\s+(your|the)\b');
+
+final _amount = _pattern(
+  r'(?:^|[^a-z])(?:rs|inr|₹|rupees|usd|eur|gbp|aed|sgd|cad|aud|thb|jpy|\$|€|£)\s*[.:]?\s*\d|'
+  r'\d\s*(?:rs|inr|rupees)\b|'
+  // Some UPI alerts have no currency: "A/C X1234 debited by 250.0"
+  r'\b(?:debited|credited)\s+(?:by|with|for)\s+\d',
+);
+
+final _accountMovement = _pattern(r'\b(debited|credited|deducted|withdrawn|spent)\b');
+final _movement = _pattern(
+  r'\b(debited|credited|deducted|withdrawn|spent|paid|sent|received|charged|transferred|'
+  r'deposited|refunded|reversed|added|loaded|recharged)\b',
+);
+
+/// Weaker wording that also appears in adverts, plus failed attempts.
+final _attempt = _pattern(
+  r'\b(txn|transaction|payment|purchase|withdrawal|refund|transfer|debit|credit)\s+(?:\w+\s+)?'
+  r'(of|for|at|alert|successful|failed|declined)\b|'
+  r'\b(declined|failed|unsuccessful|bounced|dishonou?red|returned)\b|\bused\s+(for|at)\b',
+);
+
+final _accountNumber = _pattern(
+  r'(?:\ba\/?c|\bacct?|\baccount|\bcard|\bending)\.?\s*(?:no\.?|number)?\s*(?:ending|linked)?\s*'
+  r'(?:with|in)?\s*[:-]?\s*[x*.\s-]*\d{3,}',
+);
+final _vehicle = _pattern(r'\b[a-z]{2}[\s-]?\d{1,2}[\s-]?[a-z]{1,3}[\s-]?\d{4}\b');
+final _paymentRef = _pattern(
+  r'\b(ref|refno|reference|utr|rrn|upi|imps|neft|txn|transaction)\b[\s.:/-]*'
+  r'(?:(?:no|id|ref|number)\b[\s.:/-]*)*[a-z]{0,6}\d{6,}',
+);
+
+final _financeWord = _pattern(
+  r'\b(a\/c|account|bank|debit card|credit card|upi|vpa|wallet|fastag|netc|neft|imps|rtgs|atm|'
+  r'paytm|phonepe|google pay|gpay|amazon pay|mobikwik|freecharge)\b',
+);
+final _financeSender = _pattern(
+  'hdfc|icici|sbi|axis|kotak|pnb|bob|canbnk|canara|union|idfc|indus|yesb|fedbnk|federal|rbl|idbi|'
+  'iob|indbnk|centbk|bnk|bank|card|citi|hsbc|amex|onecrd|slice|paytm|pytm|phonpe|phonepe|gpay|'
+  'mobikw|freech|amzn?pay|apay|fastag|netc',
+);
+
+final _reminder = _pattern(
+  r'\b(due\s+(date|on|by|in|today|tomorrow)|(is|are|now)\s+(over)?due|overdue|'
+  r'(total|min|minimum)\s+(amt\.?|amount)?\s*(due|payable)|outstanding|'
+  r'(bill|statement|invoice)\s+(is|has been|for|of|dated)|pay\s+(now|by|before)|reminder|'
+  r'requested|requesting)\b',
+);
+final _promo = _pattern(
+  r'\b(up\s?to|offers?|coupon|promo|voucher|use code|pre-?approved|apply now|'
+  r'(shop|buy|play|order|book|install|download)\s+now|hurry|lucky|win|eligible|t&c|'
+  r'limited (time|period)|(instant|personal|gold|home) loan|congrat\w*|sale|exclusive|'
+  r'avail\s+(now|the|this|your|of|a))\b|\d\s?%\s*(off|cashback|discount)|'
+  r'\bconvert(ed)?\b.*\bemi\b',
+);
