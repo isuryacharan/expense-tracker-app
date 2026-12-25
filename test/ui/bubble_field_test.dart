@@ -32,6 +32,21 @@ void main() {
     });
   });
 
+  test('a light has faded out when another takes its place', () {
+    List<double> strengths(double ninth) => [
+      for (final light in brightestLights([
+        for (final strength in [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.45, 0.4, ninth])
+          (direction: const Offset(1, 0), strength: strength, color: Colors.red),
+      ]))
+        light.strength,
+    ];
+    expect(strengths(0), hasLength(8));
+    expect(strengths(0.3999).last, closeTo(0, 0.001));
+    // Just after the swap, the sum is still the same.
+    double sum(double ninth) => strengths(ninth).fold(0, (a, b) => a + b);
+    expect(sum(0.4001), closeTo(sum(0.3999), 0.002));
+  });
+
   testWidgets('come to rest, open on a tap, and can be thrown', (tester) async {
     final opened = <Object?>[];
     Widget field(int count) => MaterialApp(

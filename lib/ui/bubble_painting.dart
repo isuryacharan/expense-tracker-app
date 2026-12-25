@@ -17,6 +17,21 @@ Future<void> loadBubbleShader() async {
 /// A coloured light on a bubble's edge, from the bubble in that [direction].
 typedef NearLight = ({Offset direction, double strength, Color color});
 
+/// How many neighbours the shader can take.
+const _nearCount = 8;
+
+/// The brightest lights that the shader has room for. The first one left out dims the others by its
+/// own strength, so a light has always faded to nothing when another takes its place.
+List<NearLight> brightestLights(List<NearLight> lights) {
+  if (lights.length <= _nearCount) return lights;
+  final sorted = [...lights]..sort((a, b) => b.strength.compareTo(a.strength));
+  final cut = sorted[_nearCount].strength;
+  return [
+    for (final light in sorted.take(_nearCount))
+      (direction: light.direction, strength: light.strength - cut, color: light.color),
+  ];
+}
+
 /// More stretch than this would leave the area that a bubble is drawn in.
 const largestStretch = 0.42;
 
@@ -92,11 +107,11 @@ class BubblePaint {
       center.dx, center.dy, radius, isDark ? 1.0 : 0.0, //
       color.r, color.g, color.b, isClear ? 1.0 : 0.0,
       stretch.dx, stretch.dy,
-      for (var i = 0; i < 4; i++)
+      for (var i = 0; i < _nearCount; i++)
         ...i < near.length
             ? [near[i].direction.dx, near[i].direction.dy, near[i].strength, 0.0]
             : const [0.0, 0.0, 0.0, 0.0],
-      for (var i = 0; i < 4; i++)
+      for (var i = 0; i < _nearCount; i++)
         ...i < near.length
             ? [near[i].color.r, near[i].color.g, near[i].color.b, 0.0]
             : const [0.0, 0.0, 0.0, 0.0],

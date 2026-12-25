@@ -62,6 +62,10 @@ class _Body {
   double labelRadius = 1;
   Offset stretch = Offset.zero;
   Offset stretchSpeed = Offset.zero;
+
+  /// How much light each neighbour gives. Follows the distance with a delay, because bumps make
+  /// the distance jump.
+  final glow = <_Body, double>{};
 }
 
 class _Frames extends ChangeNotifier {
@@ -154,6 +158,7 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
       for (var i = 0; i < 400; i++) {
         _step(1 / 60);
       }
+      _shine(double.infinity);
       _removeGone();
       _frames.next();
       return;
@@ -171,7 +176,8 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
     final before = [for (final body in _bodies) (body.position, body.radius)];
     _step(seconds / 2);
     _step(seconds / 2);
-    var moved = 0.0;
+    // A tenth of the light counts like a pixel, so they don't stop halfway through a fade.
+    var moved = _shine(seconds) * 10;
     for (final (index, (position, radius)) in before.indexed) {
       moved = max(moved, (_bodies[index].position - position).distance);
       moved = max(moved, (_bodies[index].radius - radius).abs());
@@ -186,10 +192,36 @@ class _BubbleFieldState extends State<BubbleField> with SingleTickerProviderStat
     final count = _bodies.length;
     _bodies.removeWhere((body) {
       if (body.target > 0 || body.radius > 1) return false;
+      for (final other in _bodies) {
+        other.glow.remove(body);
+      }
       body.paint.dispose();
       return true;
     });
     return _bodies.length != count;
+  }
+
+  /// Moves each glow towards what the distances ask for. Returns the largest change.
+  double _shine(double dt) {
+    final part = 1 - exp(-dt / 0.16);
+    var largest = 0.0;
+    for (final body in _bodies) {
+      for (final other in _bodies) {
+        if (other == body || other.data.isClear) continue;
+        final gap = (other.position - body.position).distance - body.radius - other.radius;
+        final closeness = (1 - max(0.0, gap - 6) / 54).clamp(0.0, 1.0);
+        final target = closeness * closeness * (other.radius / 20).clamp(0.0, 1.0);
+        final glow = body.glow[other] ?? 0;
+        final change = (target - glow) * part;
+        if (target == 0 && glow < 0.002) {
+          body.glow.remove(other);
+          continue;
+        }
+        body.glow[other] = glow + change;
+        largest = max(largest, change.abs());
+      }
+    }
+    return largest;
   }
 
   void _step(double dt) {
@@ -419,21 +451,13 @@ class _FieldPainter extends CustomPainter {
 
   List<NearLight> _near(_Body body) {
     final lights = <NearLight>[];
-    for (final other in bodies) {
-      if (other == body || other.data.isClear || other.radius < 3) continue;
+    for (final MapEntry(key: other, value: strength) in body.glow.entries) {
       final between = other.position - body.position;
       final distance = between.distance;
       if (distance < 1) continue;
-      final gap = max(0.0, distance - body.radius - other.radius);
-      if (gap > 60) continue;
-      lights.add((
-        direction: between / distance,
-        strength: exp(-gap / 16),
-        color: other.data.color,
-      ));
+      lights.add((direction: between / distance, strength: strength, color: other.data.color));
     }
-    if (lights.length > 4) lights.sort((a, b) => b.strength.compareTo(a.strength));
-    return lights;
+    return brightestLights(lights);
   }
 
   @override

@@ -10,8 +10,8 @@ uniform float uRadius;
 uniform float uDark;
 uniform vec4 uColor;   // rgb, then 1 for clear glass
 uniform vec2 uStretch; // squash along a direction after a bump
-uniform vec4 uNear[4]; // direction to a neighbour, strength
-uniform vec4 uTint[4]; // its colour
+uniform vec4 uNear[8]; // direction to a neighbour, strength
+uniform vec4 uTint[8]; // its colour
 
 out vec4 fragColor;
 
@@ -47,9 +47,11 @@ void main() {
   alpha = mix(alpha, clearAlpha, clear);
 
   vec3 add = vec3(0.0);
-  for (int i = 0; i < 4; i++) {
-    add += uTint[i].rgb * uNear[i].z * pow(max(dot(dir, uNear[i].xy), 0.0), 5.0) * pow(len, 4.0) *
-        0.34;
+  float rim = len * len * len * len * 0.34;
+  for (int i = 0; i < 8; i++) {
+    float facing = max(dot(dir, uNear[i].xy), 0.0);
+    float facing2 = facing * facing;
+    add += uTint[i].rgb * (uNear[i].z * facing2 * facing2 * facing * rim);
   }
   float white = pow(1.0 - z, 4.0) * mix(0.18, 0.08, uDark);
   white += smoothstep(0.70, 0.83, len) * (1.0 - smoothstep(0.88, 0.965, len)) *
