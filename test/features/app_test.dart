@@ -234,6 +234,56 @@ void main() {
     expect(find.text('OTHER CAFE'), findsOneWidget);
   });
 
+  testWidgets('transactions can be merged from a category and an account', (tester) async {
+    final now = DateTime.now();
+    reader.inbox = [
+      for (final (index, name) in ['DEMO ONE', 'OTHER TWO', 'LAST THREE'].indexed)
+        SmsMessage(
+          id: '$index',
+          sender: 'AD-DEMOBK-S',
+          body: 'Rs 40.00 debited from A/c XX1234 to $name',
+          receivedAt: now.subtract(Duration(seconds: index)),
+        ),
+    ];
+    Future<void> merge(String first, String kept) async {
+      await tester.longPress(find.text(first));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(kept));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, 'Merge'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(SimpleDialog), matching: find.text(kept)));
+      await tester.pumpAndSettle();
+      expect(find.text(first), findsNothing);
+      expect(find.text(kept), findsOneWidget);
+    }
+
+    await openApp(tester);
+    await openTab(tester, 'Overview');
+    await tester.scrollUntilVisible(find.text('Not sorted'), 200);
+    await tester.tap(find.text('Not sorted'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Select to merge'), findsOneWidget);
+
+    // Back ends the selection and stays on the page.
+    await tester.longPress(find.text('DEMO ONE'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Not sorted'), findsOneWidget);
+
+    await merge('DEMO ONE', 'OTHER TWO');
+    expect(find.text('₹80.00'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    await openTab(tester, 'Accounts');
+    await tester.tap(find.text('DEMOBK •• 1234'));
+    await tester.pumpAndSettle();
+    await merge('OTHER TWO', 'LAST THREE');
+    expect(find.widgetWithText(AppBar, 'DEMOBK •• 1234'), findsOneWidget);
+  });
+
   group('permission', () {
     testWidgets('explains why, then shows messages once granted', (tester) async {
       reader

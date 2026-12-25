@@ -5,7 +5,7 @@ import '../../sms/sms_reader.dart';
 import '../accounts/account_filter_bar.dart';
 import 'cash_entry_screen.dart';
 import 'to_sort_screen.dart';
-import 'transaction_format.dart';
+import 'merge_selection.dart';
 import 'transaction_list_controller.dart';
 import 'transaction_rows.dart';
 import 'transactions_body.dart';
@@ -27,79 +27,26 @@ class TransactionListScreen extends StatefulWidget {
   State<TransactionListScreen> createState() => _TransactionListScreenState();
 }
 
-class _TransactionListScreenState extends State<TransactionListScreen> {
-  /// Null when not selecting.
-  Set<int>? _selectedIds;
-
+class _TransactionListScreenState extends State<TransactionListScreen> with MergeSelection {
+  @override
+  AppDatabase get database => widget.database;
+  @override
   TransactionListController get controller => widget.controller;
-
-  /// Leaves out transactions that disappeared since they were selected.
-  List<SavedTransaction> get _selected => [
-    for (final t in controller.transactions ?? const <SavedTransaction>[])
-      if (_selectedIds?.contains(t.id) ?? false) t,
-  ];
-
-  void _toggle(SavedTransaction transaction) => setState(() {
-    final ids = _selectedIds ??= {};
-    if (!ids.remove(transaction.id)) ids.add(transaction.id);
-  });
-
-  void _stopSelecting() => setState(() => _selectedIds = null);
 
   void _push(Widget screen) =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => screen));
 
-  Future<void> _merge() async {
-    final selected = _selected;
-    final kept = await showDialog<SavedTransaction>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text('Merge ${selected.length} transactions'),
-        children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text(
-              'For messages about the same payment. Which one do you want to keep? The others are '
-              'hidden and not counted. You can separate them again from its details.',
-            ),
-          ),
-          for (final t in selected)
-            // The details screen, which can separate them again, is only for messages.
-            if (!t.isCashEntry)
-              ListTile(
-                title: Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text('${t.kindLabel} · ${t.sender}\n${formatDateTime(t.receivedAt)}'),
-                trailing: Text(t.signedAmount),
-                onTap: () => Navigator.pop(context, t),
-              ),
-        ],
-      ),
-    );
-    if (kept == null) return;
-    await widget.database.mergeTransactions([
-      for (final t in selected)
-        if (t.id != kept.id) t.id,
-    ], into: kept.id);
-    if (mounted) _stopSelecting();
-  }
-
   @override
-  Widget build(BuildContext context) => PopScope(
-    // Back ends the selection instead of closing the app.
-    canPop: _selectedIds == null,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop) _stopSelecting();
-    },
+  Widget build(BuildContext context) => buildSelectionScope(
     child: Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(kToolbarHeight),
         child: ListenableBuilder(listenable: controller, builder: (context, _) => _buildAppBar()),
       ),
-      floatingActionButton: _selectedIds != null
+      floatingActionButton: selectedIds != null
           ? null
           : FloatingActionButton(
-              onPressed: () =>
-                  _push(CashEntryScreen(database: widget.database, controller: controller)),
+              onPressed: () => _push(CashEntryScreen(database: database, controller: controller)),
               tooltip: 'Add cash entry',
               child: const Icon(Icons.add),
             ),
@@ -115,10 +62,10 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
               child: TransactionRows(
                 transactions: controller.filteredTransactions,
                 reader: widget.reader,
-                database: widget.database,
+                database: database,
                 controller: controller,
-                selectedIds: _selectedIds,
-                onToggle: _toggle,
+                selectedIds: selectedIds,
+                onToggle: toggleSelected,
               ),
             ),
           ],
@@ -128,7 +75,7 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
   );
 
   Widget _buildAppBar() {
-    if (_selectedIds == null) {
+    if (selectedIds == null) {
       return AppBar(
         title: const Text('Transactions'),
         actions: [
@@ -137,25 +84,10 @@ class _TransactionListScreenState extends State<TransactionListScreen> {
               onPressed: () => _push(ToSortScreen(controller: controller)),
               child: Text('To sort (${controller.toSort.length})'),
             ),
-          if ((controller.transactions?.length ?? 0) > 1)
-            IconButton(
-              onPressed: () => setState(() => _selectedIds = {}),
-              tooltip: 'Select to merge',
-              icon: const Icon(Icons.checklist),
-            ),
+          if ((controller.transactions?.length ?? 0) > 1) buildSelectButton(),
         ],
       );
     }
-    final selected = _selected;
-    final canMerge = selected.length > 1 && selected.any((t) => !t.isCashEntry);
-    return AppBar(
-      leading: IconButton(
-        onPressed: _stopSelecting,
-        tooltip: 'Stop selecting',
-        icon: const Icon(Icons.close),
-      ),
-      title: Text(selected.isEmpty ? 'Select duplicates' : '${selected.length} selected'),
-      actions: [TextButton(onPressed: canMerge ? _merge : null, child: const Text('Merge'))],
-    );
+    return buildSelectionAppBar();
   }
 }

@@ -6,13 +6,14 @@ import '../../parsing/accounts.dart';
 import '../../parsing/parse_transaction.dart';
 import '../../parsing/parsed_transaction.dart';
 import '../../sms/sms_reader.dart';
+import '../transactions/merge_selection.dart';
 import '../transactions/transaction_format.dart';
 import '../transactions/transaction_list_controller.dart';
 import '../transactions/transaction_rows.dart';
 import 'accounts_screen.dart';
 
 /// One account's balance, settings and transactions.
-class AccountDetailScreen extends StatelessWidget {
+class AccountDetailScreen extends StatefulWidget {
   const AccountDetailScreen({
     super.key,
     required this.accountKey,
@@ -27,6 +28,17 @@ class AccountDetailScreen extends StatelessWidget {
   final TransactionListController controller;
 
   @override
+  State<AccountDetailScreen> createState() => _AccountDetailScreenState();
+}
+
+class _AccountDetailScreenState extends State<AccountDetailScreen> with MergeSelection {
+  @override
+  AppDatabase get database => widget.database;
+  @override
+  TransactionListController get controller => widget.controller;
+  String get accountKey => widget.accountKey;
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
@@ -38,47 +50,59 @@ class AccountDetailScreen extends StatelessWidget {
         );
       }
       final transactions = controller.transactionsOf(accountKey);
-      return Scaffold(
-        appBar: AppBar(title: Text(account.label), actions: [_menu(context, account)]),
-        body: Column(
-          children: [
-            _Summary(account),
-            if (account.type == null)
-              ListTile(
-                leading: const Icon(Icons.help_outline),
-                title: const Text('Choose type'),
-                subtitle: const Text('The messages don’t say what kind of account this is.'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _chooseType(context, account),
-              ),
-            if (account.type == AccountType.creditCard && account.creditLimitMinor == null)
-              ListTile(
-                leading: const Icon(Icons.credit_card),
-                title: const Text('Enter total limit'),
-                subtitle: const Text('Then the app can estimate what you owe.'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _editLimit(context, account),
-              ),
-            for (final MapEntry(:key, value: label) in account.merged.entries)
-              ListTile(
-                title: Text('Includes $label'),
-                trailing: TextButton(
-                  onPressed: () => database.separateAccount(key),
-                  child: const Text('Separate'),
+      return buildSelectionScope(
+        child: Scaffold(
+          appBar: selectedIds != null
+              ? buildSelectionAppBar()
+              : AppBar(
+                  title: Text(account.label),
+                  actions: [
+                    if (transactions.length > 1) buildSelectButton(),
+                    _menu(context, account),
+                  ],
                 ),
+          body: Column(
+            children: [
+              _Summary(account),
+              if (account.type == null)
+                ListTile(
+                  leading: const Icon(Icons.help_outline),
+                  title: const Text('Choose type'),
+                  subtitle: const Text('The messages don’t say what kind of account this is.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _chooseType(context, account),
+                ),
+              if (account.type == AccountType.creditCard && account.creditLimitMinor == null)
+                ListTile(
+                  leading: const Icon(Icons.credit_card),
+                  title: const Text('Enter total limit'),
+                  subtitle: const Text('Then the app can estimate what you owe.'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _editLimit(context, account),
+                ),
+              for (final MapEntry(:key, value: label) in account.merged.entries)
+                ListTile(
+                  title: Text('Includes $label'),
+                  trailing: TextButton(
+                    onPressed: () => database.separateAccount(key),
+                    child: const Text('Separate'),
+                  ),
+                ),
+              const Divider(height: 1),
+              Expanded(
+                child: transactions.isEmpty
+                    ? const Center(child: Text('No transactions in this account.'))
+                    : TransactionRows(
+                        transactions: transactions,
+                        reader: widget.reader,
+                        database: database,
+                        controller: controller,
+                        selectedIds: selectedIds,
+                        onToggle: toggleSelected,
+                      ),
               ),
-            const Divider(height: 1),
-            Expanded(
-              child: transactions.isEmpty
-                  ? const Center(child: Text('No transactions in this account.'))
-                  : TransactionRows(
-                      transactions: transactions,
-                      reader: reader,
-                      database: database,
-                      controller: controller,
-                    ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     },
