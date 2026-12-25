@@ -1,8 +1,8 @@
 import 'parsed_transaction.dart';
 import 'transaction_sms.dart';
 
-/// Raise this when parsing changes, so messages that were already imported are parsed again.
-const parserVersion = 1;
+/// Raise this when parsing or categoryFromWording changes, so messages that were already imported are parsed again.
+const parserVersion = 2;
 
 /// Extracts the transaction from an SMS, or returns null when it isn't a transaction message.
 ParsedTransaction? parseTransaction({

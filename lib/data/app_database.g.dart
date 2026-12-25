@@ -146,6 +146,24 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  @override
+  late final GeneratedColumnWithTypeConverter<Category?, String> ownCategory =
+      GeneratedColumn<String>(
+        'own_category',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<Category?>($TransactionsTable.$converterownCategoryn);
+  @override
+  late final GeneratedColumnWithTypeConverter<Category?, String> wordingCategory =
+      GeneratedColumn<String>(
+        'wording_category',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<Category?>($TransactionsTable.$converterwordingCategoryn);
   static const VerificationMeta _duplicateOfMeta = const VerificationMeta('duplicateOf');
   @override
   late final GeneratedColumn<int> duplicateOf = GeneratedColumn<int>(
@@ -192,6 +210,8 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
     sender,
     receivedAt,
     template,
+    ownCategory,
+    wordingCategory,
     duplicateOf,
     relatedTo,
     isSelfTransfer,
@@ -366,6 +386,18 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
         DriftSqlType.string,
         data['${effectivePrefix}template'],
       ),
+      ownCategory: $TransactionsTable.$converterownCategoryn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}own_category'],
+        ),
+      ),
+      wordingCategory: $TransactionsTable.$converterwordingCategoryn.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}wording_category'],
+        ),
+      ),
       duplicateOf: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}duplicate_of'],
@@ -392,6 +424,14 @@ class $TransactionsTable extends Transactions with TableInfo<$TransactionsTable,
       const EnumNameConverter<TransactionKind>(TransactionKind.values);
   static JsonTypeConverter2<TransactionSource, String, String> $convertersource =
       const EnumNameConverter<TransactionSource>(TransactionSource.values);
+  static JsonTypeConverter2<Category, String, String> $converterownCategory =
+      const EnumNameConverter<Category>(Category.values);
+  static JsonTypeConverter2<Category?, String?, String?> $converterownCategoryn =
+      JsonTypeConverter2.asNullable($converterownCategory);
+  static JsonTypeConverter2<Category, String, String> $converterwordingCategory =
+      const EnumNameConverter<Category>(Category.values);
+  static JsonTypeConverter2<Category?, String?, String?> $converterwordingCategoryn =
+      JsonTypeConverter2.asNullable($converterwordingCategory);
 }
 
 class SavedTransaction extends DataClass implements Insertable<SavedTransaction> {
@@ -415,6 +455,12 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
   final String? sender;
   final DateTime receivedAt;
   final String? template;
+
+  /// What the owner chose for this transaction only.
+  final Category? ownCategory;
+
+  /// From categoryFromWording, saved because the message text isn't.
+  final Category? wordingCategory;
   final int? duplicateOf;
   final int? relatedTo;
   final bool isSelfTransfer;
@@ -434,6 +480,8 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     this.sender,
     required this.receivedAt,
     this.template,
+    this.ownCategory,
+    this.wordingCategory,
     this.duplicateOf,
     this.relatedTo,
     required this.isSelfTransfer,
@@ -474,6 +522,16 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     if (!nullToAbsent || template != null) {
       map['template'] = Variable<String>(template);
     }
+    if (!nullToAbsent || ownCategory != null) {
+      map['own_category'] = Variable<String>(
+        $TransactionsTable.$converterownCategoryn.toSql(ownCategory),
+      );
+    }
+    if (!nullToAbsent || wordingCategory != null) {
+      map['wording_category'] = Variable<String>(
+        $TransactionsTable.$converterwordingCategoryn.toSql(wordingCategory),
+      );
+    }
     if (!nullToAbsent || duplicateOf != null) {
       map['duplicate_of'] = Variable<int>(duplicateOf);
     }
@@ -501,6 +559,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       sender: sender == null && nullToAbsent ? const Value.absent() : Value(sender),
       receivedAt: Value(receivedAt),
       template: template == null && nullToAbsent ? const Value.absent() : Value(template),
+      ownCategory: ownCategory == null && nullToAbsent ? const Value.absent() : Value(ownCategory),
+      wordingCategory: wordingCategory == null && nullToAbsent
+          ? const Value.absent()
+          : Value(wordingCategory),
       duplicateOf: duplicateOf == null && nullToAbsent ? const Value.absent() : Value(duplicateOf),
       relatedTo: relatedTo == null && nullToAbsent ? const Value.absent() : Value(relatedTo),
       isSelfTransfer: Value(isSelfTransfer),
@@ -529,6 +591,12 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       sender: serializer.fromJson<String?>(json['sender']),
       receivedAt: serializer.fromJson<DateTime>(json['receivedAt']),
       template: serializer.fromJson<String?>(json['template']),
+      ownCategory: $TransactionsTable.$converterownCategoryn.fromJson(
+        serializer.fromJson<String?>(json['ownCategory']),
+      ),
+      wordingCategory: $TransactionsTable.$converterwordingCategoryn.fromJson(
+        serializer.fromJson<String?>(json['wordingCategory']),
+      ),
       duplicateOf: serializer.fromJson<int?>(json['duplicateOf']),
       relatedTo: serializer.fromJson<int?>(json['relatedTo']),
       isSelfTransfer: serializer.fromJson<bool>(json['isSelfTransfer']),
@@ -555,6 +623,12 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       'sender': serializer.toJson<String?>(sender),
       'receivedAt': serializer.toJson<DateTime>(receivedAt),
       'template': serializer.toJson<String?>(template),
+      'ownCategory': serializer.toJson<String?>(
+        $TransactionsTable.$converterownCategoryn.toJson(ownCategory),
+      ),
+      'wordingCategory': serializer.toJson<String?>(
+        $TransactionsTable.$converterwordingCategoryn.toJson(wordingCategory),
+      ),
       'duplicateOf': serializer.toJson<int?>(duplicateOf),
       'relatedTo': serializer.toJson<int?>(relatedTo),
       'isSelfTransfer': serializer.toJson<bool>(isSelfTransfer),
@@ -577,6 +651,8 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     Value<String?> sender = const Value.absent(),
     DateTime? receivedAt,
     Value<String?> template = const Value.absent(),
+    Value<Category?> ownCategory = const Value.absent(),
+    Value<Category?> wordingCategory = const Value.absent(),
     Value<int?> duplicateOf = const Value.absent(),
     Value<int?> relatedTo = const Value.absent(),
     bool? isSelfTransfer,
@@ -596,6 +672,8 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     sender: sender.present ? sender.value : this.sender,
     receivedAt: receivedAt ?? this.receivedAt,
     template: template.present ? template.value : this.template,
+    ownCategory: ownCategory.present ? ownCategory.value : this.ownCategory,
+    wordingCategory: wordingCategory.present ? wordingCategory.value : this.wordingCategory,
     duplicateOf: duplicateOf.present ? duplicateOf.value : this.duplicateOf,
     relatedTo: relatedTo.present ? relatedTo.value : this.relatedTo,
     isSelfTransfer: isSelfTransfer ?? this.isSelfTransfer,
@@ -617,6 +695,10 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
       sender: data.sender.present ? data.sender.value : this.sender,
       receivedAt: data.receivedAt.present ? data.receivedAt.value : this.receivedAt,
       template: data.template.present ? data.template.value : this.template,
+      ownCategory: data.ownCategory.present ? data.ownCategory.value : this.ownCategory,
+      wordingCategory: data.wordingCategory.present
+          ? data.wordingCategory.value
+          : this.wordingCategory,
       duplicateOf: data.duplicateOf.present ? data.duplicateOf.value : this.duplicateOf,
       relatedTo: data.relatedTo.present ? data.relatedTo.value : this.relatedTo,
       isSelfTransfer: data.isSelfTransfer.present ? data.isSelfTransfer.value : this.isSelfTransfer,
@@ -641,6 +723,8 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
           ..write('sender: $sender, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('template: $template, ')
+          ..write('ownCategory: $ownCategory, ')
+          ..write('wordingCategory: $wordingCategory, ')
           ..write('duplicateOf: $duplicateOf, ')
           ..write('relatedTo: $relatedTo, ')
           ..write('isSelfTransfer: $isSelfTransfer')
@@ -665,6 +749,8 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
     sender,
     receivedAt,
     template,
+    ownCategory,
+    wordingCategory,
     duplicateOf,
     relatedTo,
     isSelfTransfer,
@@ -688,6 +774,8 @@ class SavedTransaction extends DataClass implements Insertable<SavedTransaction>
           other.sender == this.sender &&
           other.receivedAt == this.receivedAt &&
           other.template == this.template &&
+          other.ownCategory == this.ownCategory &&
+          other.wordingCategory == this.wordingCategory &&
           other.duplicateOf == this.duplicateOf &&
           other.relatedTo == this.relatedTo &&
           other.isSelfTransfer == this.isSelfTransfer);
@@ -709,6 +797,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
   final Value<String?> sender;
   final Value<DateTime> receivedAt;
   final Value<String?> template;
+  final Value<Category?> ownCategory;
+  final Value<Category?> wordingCategory;
   final Value<int?> duplicateOf;
   final Value<int?> relatedTo;
   final Value<bool> isSelfTransfer;
@@ -728,6 +818,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     this.sender = const Value.absent(),
     this.receivedAt = const Value.absent(),
     this.template = const Value.absent(),
+    this.ownCategory = const Value.absent(),
+    this.wordingCategory = const Value.absent(),
     this.duplicateOf = const Value.absent(),
     this.relatedTo = const Value.absent(),
     this.isSelfTransfer = const Value.absent(),
@@ -748,6 +840,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     this.sender = const Value.absent(),
     required DateTime receivedAt,
     this.template = const Value.absent(),
+    this.ownCategory = const Value.absent(),
+    this.wordingCategory = const Value.absent(),
     this.duplicateOf = const Value.absent(),
     this.relatedTo = const Value.absent(),
     this.isSelfTransfer = const Value.absent(),
@@ -775,6 +869,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     Expression<String>? sender,
     Expression<DateTime>? receivedAt,
     Expression<String>? template,
+    Expression<String>? ownCategory,
+    Expression<String>? wordingCategory,
     Expression<int>? duplicateOf,
     Expression<int>? relatedTo,
     Expression<bool>? isSelfTransfer,
@@ -795,6 +891,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
       if (sender != null) 'sender': sender,
       if (receivedAt != null) 'received_at': receivedAt,
       if (template != null) 'template': template,
+      if (ownCategory != null) 'own_category': ownCategory,
+      if (wordingCategory != null) 'wording_category': wordingCategory,
       if (duplicateOf != null) 'duplicate_of': duplicateOf,
       if (relatedTo != null) 'related_to': relatedTo,
       if (isSelfTransfer != null) 'is_self_transfer': isSelfTransfer,
@@ -817,6 +915,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     Value<String?>? sender,
     Value<DateTime>? receivedAt,
     Value<String?>? template,
+    Value<Category?>? ownCategory,
+    Value<Category?>? wordingCategory,
     Value<int?>? duplicateOf,
     Value<int?>? relatedTo,
     Value<bool>? isSelfTransfer,
@@ -837,6 +937,8 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
       sender: sender ?? this.sender,
       receivedAt: receivedAt ?? this.receivedAt,
       template: template ?? this.template,
+      ownCategory: ownCategory ?? this.ownCategory,
+      wordingCategory: wordingCategory ?? this.wordingCategory,
       duplicateOf: duplicateOf ?? this.duplicateOf,
       relatedTo: relatedTo ?? this.relatedTo,
       isSelfTransfer: isSelfTransfer ?? this.isSelfTransfer,
@@ -893,6 +995,16 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
     if (template.present) {
       map['template'] = Variable<String>(template.value);
     }
+    if (ownCategory.present) {
+      map['own_category'] = Variable<String>(
+        $TransactionsTable.$converterownCategoryn.toSql(ownCategory.value),
+      );
+    }
+    if (wordingCategory.present) {
+      map['wording_category'] = Variable<String>(
+        $TransactionsTable.$converterwordingCategoryn.toSql(wordingCategory.value),
+      );
+    }
     if (duplicateOf.present) {
       map['duplicate_of'] = Variable<int>(duplicateOf.value);
     }
@@ -923,9 +1035,220 @@ class TransactionsCompanion extends UpdateCompanion<SavedTransaction> {
           ..write('sender: $sender, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('template: $template, ')
+          ..write('ownCategory: $ownCategory, ')
+          ..write('wordingCategory: $wordingCategory, ')
           ..write('duplicateOf: $duplicateOf, ')
           ..write('relatedTo: $relatedTo, ')
           ..write('isSelfTransfer: $isSelfTransfer')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $MerchantCategoriesTable extends MerchantCategories
+    with TableInfo<$MerchantCategoriesTable, MerchantCategory> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $MerchantCategoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _merchantMeta = const VerificationMeta('merchant');
+  @override
+  late final GeneratedColumn<String> merchant = GeneratedColumn<String>(
+    'merchant',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<Category, String> category = GeneratedColumn<String>(
+    'category',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  ).withConverter<Category>($MerchantCategoriesTable.$convertercategory);
+  @override
+  List<GeneratedColumn> get $columns => [merchant, category];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'merchant_categories';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<MerchantCategory> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('merchant')) {
+      context.handle(
+        _merchantMeta,
+        merchant.isAcceptableOrUnknown(data['merchant']!, _merchantMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_merchantMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {merchant};
+  @override
+  MerchantCategory map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return MerchantCategory(
+      merchant: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}merchant'],
+      )!,
+      category: $MerchantCategoriesTable.$convertercategory.fromSql(
+        attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}category'])!,
+      ),
+    );
+  }
+
+  @override
+  $MerchantCategoriesTable createAlias(String alias) {
+    return $MerchantCategoriesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<Category, String, String> $convertercategory =
+      const EnumNameConverter<Category>(Category.values);
+}
+
+class MerchantCategory extends DataClass implements Insertable<MerchantCategory> {
+  /// From merchantKey.
+  final String merchant;
+  final Category category;
+  const MerchantCategory({required this.merchant, required this.category});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['merchant'] = Variable<String>(merchant);
+    {
+      map['category'] = Variable<String>(
+        $MerchantCategoriesTable.$convertercategory.toSql(category),
+      );
+    }
+    return map;
+  }
+
+  MerchantCategoriesCompanion toCompanion(bool nullToAbsent) {
+    return MerchantCategoriesCompanion(merchant: Value(merchant), category: Value(category));
+  }
+
+  factory MerchantCategory.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return MerchantCategory(
+      merchant: serializer.fromJson<String>(json['merchant']),
+      category: $MerchantCategoriesTable.$convertercategory.fromJson(
+        serializer.fromJson<String>(json['category']),
+      ),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'merchant': serializer.toJson<String>(merchant),
+      'category': serializer.toJson<String>(
+        $MerchantCategoriesTable.$convertercategory.toJson(category),
+      ),
+    };
+  }
+
+  MerchantCategory copyWith({String? merchant, Category? category}) =>
+      MerchantCategory(merchant: merchant ?? this.merchant, category: category ?? this.category);
+  MerchantCategory copyWithCompanion(MerchantCategoriesCompanion data) {
+    return MerchantCategory(
+      merchant: data.merchant.present ? data.merchant.value : this.merchant,
+      category: data.category.present ? data.category.value : this.category,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MerchantCategory(')
+          ..write('merchant: $merchant, ')
+          ..write('category: $category')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(merchant, category);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is MerchantCategory &&
+          other.merchant == this.merchant &&
+          other.category == this.category);
+}
+
+class MerchantCategoriesCompanion extends UpdateCompanion<MerchantCategory> {
+  final Value<String> merchant;
+  final Value<Category> category;
+  final Value<int> rowid;
+  const MerchantCategoriesCompanion({
+    this.merchant = const Value.absent(),
+    this.category = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  MerchantCategoriesCompanion.insert({
+    required String merchant,
+    required Category category,
+    this.rowid = const Value.absent(),
+  }) : merchant = Value(merchant),
+       category = Value(category);
+  static Insertable<MerchantCategory> custom({
+    Expression<String>? merchant,
+    Expression<String>? category,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (merchant != null) 'merchant': merchant,
+      if (category != null) 'category': category,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  MerchantCategoriesCompanion copyWith({
+    Value<String>? merchant,
+    Value<Category>? category,
+    Value<int>? rowid,
+  }) {
+    return MerchantCategoriesCompanion(
+      merchant: merchant ?? this.merchant,
+      category: category ?? this.category,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (merchant.present) {
+      map['merchant'] = Variable<String>(merchant.value);
+    }
+    if (category.present) {
+      map['category'] = Variable<String>(
+        $MerchantCategoriesTable.$convertercategory.toSql(category.value),
+      );
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('MerchantCategoriesCompanion(')
+          ..write('merchant: $merchant, ')
+          ..write('category: $category, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -1167,12 +1490,17 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $TransactionsTable transactions = $TransactionsTable(this);
+  late final $MerchantCategoriesTable merchantCategories = $MerchantCategoriesTable(this);
   late final $ImportStatesTable importStates = $ImportStatesTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [transactions, importStates];
+  List<DatabaseSchemaEntity> get allSchemaEntities => [
+    transactions,
+    merchantCategories,
+    importStates,
+  ];
 }
 
 typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion Function({
@@ -1191,6 +1519,8 @@ typedef $$TransactionsTableCreateCompanionBuilder = TransactionsCompanion Functi
   Value<String?> sender,
   required DateTime receivedAt,
   Value<String?> template,
+  Value<Category?> ownCategory,
+  Value<Category?> wordingCategory,
   Value<int?> duplicateOf,
   Value<int?> relatedTo,
   Value<bool> isSelfTransfer,
@@ -1211,6 +1541,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder = TransactionsCompanion Functi
   Value<String?> sender,
   Value<DateTime> receivedAt,
   Value<String?> template,
+  Value<Category?> ownCategory,
+  Value<Category?> wordingCategory,
   Value<int?> duplicateOf,
   Value<int?> relatedTo,
   Value<bool> isSelfTransfer,
@@ -1277,6 +1609,17 @@ class $$TransactionsTableFilterComposer extends Composer<_$AppDatabase, $Transac
   ColumnFilters<String> get template =>
       $composableBuilder(column: $table.template, builder: (column) => ColumnFilters(column));
 
+  ColumnWithTypeConverterFilters<Category?, Category, String> get ownCategory => $composableBuilder(
+    column: $table.ownCategory,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<Category?, Category, String> get wordingCategory =>
+      $composableBuilder(
+        column: $table.wordingCategory,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
   ColumnFilters<int> get duplicateOf =>
       $composableBuilder(column: $table.duplicateOf, builder: (column) => ColumnFilters(column));
 
@@ -1339,6 +1682,14 @@ class $$TransactionsTableOrderingComposer extends Composer<_$AppDatabase, $Trans
 
   ColumnOrderings<String> get template =>
       $composableBuilder(column: $table.template, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get ownCategory =>
+      $composableBuilder(column: $table.ownCategory, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get wordingCategory => $composableBuilder(
+    column: $table.wordingCategory,
+    builder: (column) => ColumnOrderings(column),
+  );
 
   ColumnOrderings<int> get duplicateOf =>
       $composableBuilder(column: $table.duplicateOf, builder: (column) => ColumnOrderings(column));
@@ -1404,6 +1755,12 @@ class $$TransactionsTableAnnotationComposer extends Composer<_$AppDatabase, $Tra
   GeneratedColumn<String> get template =>
       $composableBuilder(column: $table.template, builder: (column) => column);
 
+  GeneratedColumnWithTypeConverter<Category?, String> get ownCategory =>
+      $composableBuilder(column: $table.ownCategory, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Category?, String> get wordingCategory =>
+      $composableBuilder(column: $table.wordingCategory, builder: (column) => column);
+
   GeneratedColumn<int> get duplicateOf =>
       $composableBuilder(column: $table.duplicateOf, builder: (column) => column);
 
@@ -1455,6 +1812,8 @@ class $$TransactionsTableTableManager
                 Value<String?> sender = const Value.absent(),
                 Value<DateTime> receivedAt = const Value.absent(),
                 Value<String?> template = const Value.absent(),
+                Value<Category?> ownCategory = const Value.absent(),
+                Value<Category?> wordingCategory = const Value.absent(),
                 Value<int?> duplicateOf = const Value.absent(),
                 Value<int?> relatedTo = const Value.absent(),
                 Value<bool> isSelfTransfer = const Value.absent(),
@@ -1474,6 +1833,8 @@ class $$TransactionsTableTableManager
                 sender: sender,
                 receivedAt: receivedAt,
                 template: template,
+                ownCategory: ownCategory,
+                wordingCategory: wordingCategory,
                 duplicateOf: duplicateOf,
                 relatedTo: relatedTo,
                 isSelfTransfer: isSelfTransfer,
@@ -1495,6 +1856,8 @@ class $$TransactionsTableTableManager
                 Value<String?> sender = const Value.absent(),
                 required DateTime receivedAt,
                 Value<String?> template = const Value.absent(),
+                Value<Category?> ownCategory = const Value.absent(),
+                Value<Category?> wordingCategory = const Value.absent(),
                 Value<int?> duplicateOf = const Value.absent(),
                 Value<int?> relatedTo = const Value.absent(),
                 Value<bool> isSelfTransfer = const Value.absent(),
@@ -1514,6 +1877,8 @@ class $$TransactionsTableTableManager
                 sender: sender,
                 receivedAt: receivedAt,
                 template: template,
+                ownCategory: ownCategory,
+                wordingCategory: wordingCategory,
                 duplicateOf: duplicateOf,
                 relatedTo: relatedTo,
                 isSelfTransfer: isSelfTransfer,
@@ -1543,6 +1908,142 @@ typedef $$TransactionsTableProcessedTableManager =
       $$TransactionsTableUpdateCompanionBuilder,
       (SavedTransaction, BaseReferences<_$AppDatabase, $TransactionsTable, SavedTransaction>),
       SavedTransaction,
+      PrefetchHooks Function()
+    >;
+typedef $$MerchantCategoriesTableCreateCompanionBuilder = MerchantCategoriesCompanion Function({
+  required String merchant,
+  required Category category,
+  Value<int> rowid,
+});
+typedef $$MerchantCategoriesTableUpdateCompanionBuilder = MerchantCategoriesCompanion Function({
+  Value<String> merchant,
+  Value<Category> category,
+  Value<int> rowid,
+});
+
+class $$MerchantCategoriesTableFilterComposer
+    extends Composer<_$AppDatabase, $MerchantCategoriesTable> {
+  $$MerchantCategoriesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => ColumnFilters(column));
+
+  ColumnWithTypeConverterFilters<Category, Category, String> get category => $composableBuilder(
+    column: $table.category,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+}
+
+class $$MerchantCategoriesTableOrderingComposer
+    extends Composer<_$AppDatabase, $MerchantCategoriesTable> {
+  $$MerchantCategoriesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => ColumnOrderings(column));
+}
+
+class $$MerchantCategoriesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $MerchantCategoriesTable> {
+  $$MerchantCategoriesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get merchant =>
+      $composableBuilder(column: $table.merchant, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Category, String> get category =>
+      $composableBuilder(column: $table.category, builder: (column) => column);
+}
+
+class $$MerchantCategoriesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $MerchantCategoriesTable,
+          MerchantCategory,
+          $$MerchantCategoriesTableFilterComposer,
+          $$MerchantCategoriesTableOrderingComposer,
+          $$MerchantCategoriesTableAnnotationComposer,
+          $$MerchantCategoriesTableCreateCompanionBuilder,
+          $$MerchantCategoriesTableUpdateCompanionBuilder,
+          (
+            MerchantCategory,
+            BaseReferences<_$AppDatabase, $MerchantCategoriesTable, MerchantCategory>,
+          ),
+          MerchantCategory,
+          PrefetchHooks Function()
+        > {
+  $$MerchantCategoriesTableTableManager(_$AppDatabase db, $MerchantCategoriesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$MerchantCategoriesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$MerchantCategoriesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$MerchantCategoriesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> merchant = const Value.absent(),
+            Value<Category> category = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => MerchantCategoriesCompanion(merchant: merchant, category: category, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String merchant,
+                required Category category,
+                Value<int> rowid = const Value.absent(),
+              }) => MerchantCategoriesCompanion.insert(
+                merchant: merchant,
+                category: category,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$MerchantCategoriesTable, MerchantCategory>(table),
+                  BaseReferences<_$AppDatabase, $MerchantCategoriesTable, MerchantCategory>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$MerchantCategoriesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MerchantCategoriesTable,
+      MerchantCategory,
+      $$MerchantCategoriesTableFilterComposer,
+      $$MerchantCategoriesTableOrderingComposer,
+      $$MerchantCategoriesTableAnnotationComposer,
+      $$MerchantCategoriesTableCreateCompanionBuilder,
+      $$MerchantCategoriesTableUpdateCompanionBuilder,
+      (MerchantCategory, BaseReferences<_$AppDatabase, $MerchantCategoriesTable, MerchantCategory>),
+      MerchantCategory,
       PrefetchHooks Function()
     >;
 typedef $$ImportStatesTableCreateCompanionBuilder = ImportStatesCompanion Function({
@@ -1688,6 +2189,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$TransactionsTableTableManager get transactions =>
       $$TransactionsTableTableManager(_db, _db.transactions);
+  $$MerchantCategoriesTableTableManager get merchantCategories =>
+      $$MerchantCategoriesTableTableManager(_db, _db.merchantCategories);
   $$ImportStatesTableTableManager get importStates =>
       $$ImportStatesTableTableManager(_db, _db.importStates);
 }

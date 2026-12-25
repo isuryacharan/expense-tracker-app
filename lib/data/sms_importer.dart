@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../parsing/categorise.dart';
 import '../parsing/match_transactions.dart';
 import '../parsing/parse_transaction.dart';
 import '../sms/sms_message.dart';
@@ -82,6 +83,7 @@ class SmsImporter {
           sender: Value(sms.sender),
           receivedAt: sms.receivedAt,
           template: Value(messageTemplate(sms.body)),
+          wordingCategory: Value(categoryFromWording(sms.body)),
         ),
       );
     }

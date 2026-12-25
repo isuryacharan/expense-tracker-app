@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../parsing/categorise.dart';
 import '../parsing/match_transactions.dart';
 import '../parsing/parsed_transaction.dart';
 
@@ -31,6 +32,12 @@ class Transactions extends Table {
   DateTimeColumn get receivedAt => dateTime()();
   TextColumn get template => text().nullable()();
 
+  /// What the owner chose for this transaction only.
+  TextColumn get ownCategory => textEnum<Category>().nullable()();
+
+  /// From categoryFromWording, saved because the message text isn't.
+  TextColumn get wordingCategory => textEnum<Category>().nullable()();
+
   // Set by matchTransactions, and worked out again after every import.
   IntColumn get duplicateOf => integer().nullable()();
   IntColumn get relatedTo => integer().nullable()();
@@ -40,6 +47,16 @@ class Transactions extends Table {
   List<Set<Column<Object>>> get uniqueKeys => [
     {smsId, receivedAt},
   ];
+}
+
+/// The category that the owner chose for every payment to a merchant.
+class MerchantCategories extends Table {
+  /// From merchantKey.
+  TextColumn get merchant => text()();
+  TextColumn get category => textEnum<Category>()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {merchant};
 }
 
 /// A single row that remembers how far the inbox has been imported.
@@ -52,12 +69,23 @@ class ImportStates extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Transactions, ImportStates])
+@DriftDatabase(tables: [Transactions, MerchantCategories, ImportStates])
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (migrator, from, to) => transaction(() async {
+      if (from < 2) {
+        await migrator.addColumn(transactions, transactions.ownCategory);
+        await migrator.addColumn(transactions, transactions.wordingCategory);
+        await migrator.createTable(merchantCategories);
+      }
+    }),
+  );
 
   /// Everything except duplicates, newest first.
   Stream<List<SavedTransaction>> watchTransactions() =>
@@ -83,6 +111,7 @@ class AppDatabase extends _$AppDatabase {
     required Direction direction,
     required String? description,
     required DateTime occurredAt,
+    Category? category,
   }) async {
     if (id != null) {
       await (update(transactions)..where((t) => _isCashEntry(t, id))).write(
@@ -91,6 +120,7 @@ class AppDatabase extends _$AppDatabase {
           direction: Value(direction),
           merchant: Value(description),
           occurredAt: Value(occurredAt),
+          ownCategory: Value(category),
         ),
       );
       return;
@@ -103,6 +133,7 @@ class AppDatabase extends _$AppDatabase {
         kind: TransactionKind.payment,
         merchant: Value(description),
         occurredAt: occurredAt,
+        ownCategory: Value(category),
         needsReview: false,
         source: TransactionSource.manual,
         receivedAt: DateTime.now(),
@@ -116,6 +147,30 @@ class AppDatabase extends _$AppDatabase {
   /// SMS transactions are read-only.
   Expression<bool> _isCashEntry($TransactionsTable t, int id) =>
       t.id.equals(id) & t.source.equalsValue(TransactionSource.manual);
+
+  Stream<Map<String, Category>> watchMerchantCategories() =>
+      select(merchantCategories)
+          .watch()
+          .map((rows) => {for (final row in rows) row.merchant: row.category});
+
+  /// Sets the category of one transaction, whatever its merchant's category is.
+  Future<void> setOwnCategory(int id, Category category) => (update(
+    transactions,
+  )..where((t) => t.id.equals(id))).write(TransactionsCompanion(ownCategory: Value(category)));
+
+  /// Sets the category of every past and future payment to the merchant with this [merchantKey].
+  /// Payments with their own category keep it, except [transactionId].
+  Future<void> setMerchantCategory(String merchantKey, Category category, {int? transactionId}) =>
+      transaction(() async {
+        await into(merchantCategories).insertOnConflictUpdate(
+          MerchantCategoriesCompanion.insert(merchant: merchantKey, category: category),
+        );
+        if (transactionId != null) {
+          await (update(transactions)..where((t) => t.id.equals(transactionId))).write(
+            const TransactionsCompanion(ownCategory: Value(null)),
+          );
+        }
+      });
 
   Future<ImportState?> importState() => select(importStates).getSingleOrNull();
 

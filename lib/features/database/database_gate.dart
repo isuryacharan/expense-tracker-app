@@ -65,8 +65,8 @@ class _DatabaseGateState extends State<DatabaseGate> {
       builder: (context) => AlertDialog(
         title: const Text('Delete saved transactions?'),
         content: const Text(
-          'This can’t be undone. The app will then read your SMS inbox again. Cash entries, and '
-          'transactions from messages you have deleted, won’t come back.',
+          'This can’t be undone. The app will then read your SMS inbox again. Cash entries, your '
+          'category choices and transactions from messages you have deleted won’t come back.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
