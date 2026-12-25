@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.personal.expensetracker"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // permission_handler needs at least 37.
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
