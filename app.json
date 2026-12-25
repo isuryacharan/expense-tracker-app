@@ -1,15 +1,23 @@
 {
   "expo": {
-    "name": "expense-tracker",
+    "name": "Expense Tracker",
     "slug": "expense-tracker",
+    "scheme": "expensetracker",
     "version": "1.0.0",
+    "platforms": ["android"],
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true
-    },
     "android": {
+      "package": "com.personal.expensetracker",
+      "allowBackup": false,
+      "permissions": ["android.permission.READ_SMS", "android.permission.RECEIVE_SMS"],
+      "blockedPermissions": [
+        "android.permission.SEND_SMS",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.VIBRATE"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -18,8 +26,12 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "plugins": [
+      "expo-router",
+      "expo-status-bar",
+      ["expo-build-properties", { "android": { "buildArchs": ["arm64-v8a", "x86_64"] } }],
+      "./plugins/withOfflineRelease"
+    ],
+    "experiments": { "typedRoutes": true }
   }
 }
