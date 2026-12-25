@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:drift/drift.dart';
 
 import '../parsing/categorise.dart';
@@ -6,6 +8,8 @@ import '../parsing/parse_transaction.dart';
 import '../sms/sms_message.dart';
 import '../sms/sms_reader.dart';
 import 'app_database.dart';
+
+typedef _Parsed = (List<TransactionsCompanion> rows, List<(String, DateTime)> notTransactions);
 
 /// Copies transactions from the SMS inbox into the database.
 class SmsImporter {
@@ -33,28 +37,39 @@ class SmsImporter {
     final isCurrent = state != null && state.parserVersion == parserVersion;
     final since = isCurrent ? state.importedUpTo.subtract(_overlap) : null;
 
+    final parsed = <_Parsed>[];
     DateTime? newest;
     var offset = 0;
     while (true) {
       final batch = await _reader.getMessages(since: since, limit: _batchSize, offset: offset);
       if (batch.isEmpty) break;
       newest ??= batch.first.receivedAt;
-      await _save(batch);
+      // Parsing many messages would freeze the screen. A few are done before an isolate starts.
+      parsed.add(batch.length < 50 ? _parse(batch) : await _parseInBackground(batch));
       if (batch.length < _batchSize) break;
       offset += batch.length;
     }
 
-    await _database.updateMatches();
-    var importedUpTo = newest ?? state?.importedUpTo;
-    if (importedUpTo != null) {
-      // A message with a wrong, future time must not make later imports skip real ones.
-      final now = DateTime.now();
-      if (importedUpTo.isAfter(now)) importedUpTo = now;
-      await _database.saveImportState(importedUpTo: importedUpTo, parserVersion: parserVersion);
-    }
+    // One transaction, so the app updates its screens once instead of after every batch.
+    await _database.transaction(() async {
+      for (final (rows, notTransactions) in parsed) {
+        await _database.saveSmsTransactions(rows, notTransactions: notTransactions);
+      }
+      await _database.updateMatches();
+      var importedUpTo = newest ?? state?.importedUpTo;
+      if (importedUpTo != null) {
+        // A message with a wrong, future time must not make later imports skip real ones.
+        final now = DateTime.now();
+        if (importedUpTo.isAfter(now)) importedUpTo = now;
+        await _database.saveImportState(importedUpTo: importedUpTo, parserVersion: parserVersion);
+      }
+    });
   }
 
-  Future<void> _save(List<SmsMessage> messages) {
+  static Future<_Parsed> _parseInBackground(List<SmsMessage> messages) =>
+      Isolate.run(() => _parse(messages));
+
+  static _Parsed _parse(List<SmsMessage> messages) {
     final rows = <TransactionsCompanion>[];
     final notTransactions = <(String, DateTime)>[];
     for (final sms in messages) {
@@ -87,6 +102,6 @@ class SmsImporter {
         ),
       );
     }
-    return _database.saveSmsTransactions(rows, notTransactions: notTransactions);
+    return (rows, notTransactions);
   }
 }

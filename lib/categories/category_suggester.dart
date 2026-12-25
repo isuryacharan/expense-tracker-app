@@ -21,6 +21,12 @@ abstract class CategorySuggester {
   );
 }
 
+typedef _Result = ({
+  CategoryModel model,
+  SuggestionAccuracy? accuracy,
+  Map<String, Suggestion> suggestions,
+});
+
 /// Runs entirely on the phone. See tool/category_model for how the model was trained.
 class OnDeviceSuggester implements CategorySuggester {
   OnDeviceSuggester._(this._session, this._words, this._model);
@@ -47,7 +53,7 @@ class OnDeviceSuggester implements CategorySuggester {
         '$_folder/minilm.onnx',
         options: OrtSessionOptions(intraOpNumThreads: 2),
       ),
-      WordPieces(vocabulary),
+      await _parseVocabulary(vocabulary),
       CategoryModel(
         weights.buffer.asFloat32List(weights.offsetInBytes, weights.lengthInBytes ~/ 4),
         const LineSplitter().convert(categories),
@@ -67,31 +73,47 @@ class OnDeviceSuggester implements CategorySuggester {
     Map<String, Category> choices,
     Iterable<String> names,
   ) async {
+    List<Example>? examples;
     if (!mapEquals(_learned, choices)) {
-      final examples = <Example>[];
+      examples = [];
       for (final MapEntry(key: name, value: category) in choices.entries) {
         final features = await _featuresOf(name);
         if (features != null) examples.add((features: features, category: category));
       }
-      final (model, accuracy) = await _learn(_model, examples);
-      _model = model;
-      _accuracy = accuracy;
-      _learned = Map.of(choices);
     }
-    final suggestions = <String, Suggestion>{};
+    final questions = <String, NameFeatures>{};
     for (final name in names) {
       final features = await _featuresOf(name);
-      if (features != null) suggestions[name] = _model.suggest(features);
+      if (features != null) questions[name] = features;
     }
-    return (suggestions: suggestions, accuracy: _accuracy);
+    if (examples == null && questions.isEmpty) {
+      return (suggestions: const <String, Suggestion>{}, accuracy: _accuracy);
+    }
+    final result = await _run(_model, examples, questions);
+    if (examples != null) {
+      _model = result.model;
+      _accuracy = result.accuracy!;
+      _learned = Map.of(choices);
+    }
+    return (suggestions: result.suggestions, accuracy: _accuracy);
   }
 
-  static Future<(CategoryModel, SuggestionAccuracy)> _learn(
+  static Future<WordPieces> _parseVocabulary(String vocabulary) =>
+      Isolate.run(() => WordPieces(vocabulary));
+
+  /// Learning and answering for every merchant would freeze the screen. Learns only when there are
+  /// new [examples].
+  static Future<_Result> _run(
     CategoryModel model,
-    List<Example> examples,
+    List<Example>? examples,
+    Map<String, NameFeatures> questions,
   ) => Isolate.run(() {
-    model.learn(examples);
-    return (model, model.measure(examples));
+    if (examples != null) model.learn(examples);
+    return (
+      model: model,
+      accuracy: examples == null ? null : model.measure(examples),
+      suggestions: questions.map((name, features) => MapEntry(name, model.suggest(features))),
+    );
   });
 
   Future<NameFeatures?> _featuresOf(String name) async {

@@ -64,12 +64,19 @@ typedef CategoryInput = ({
 });
 
 /// Identifies a merchant whatever the capitals, spaces and punctuation. Null when there is no name.
-String? merchantKey(String? merchant) {
+String? merchantKey(String? merchant) =>
+    merchant == null ? null : _keys.putIfAbsent(merchant, () => _merchantKey(merchant));
+
+// Every payment asks for these again after each change, and there are far fewer merchants.
+final _keys = <String, String?>{};
+final _ruleCategories = <String, Category?>{};
+
+String? _merchantKey(String merchant) {
   final key = merchant
-      ?.toLowerCase()
+      .toLowerCase()
       .replaceAll(RegExp(r'\b(pvt|private|ltd|limited)\b\.?'), '')
       .replaceAll(RegExp(r'[^\p{L}\p{N}@]', unicode: true), '');
-  return key == null || key.isEmpty ? null : key;
+  return key.isEmpty ? null : key;
 }
 
 /// Only money that left for good needs a category.
@@ -107,7 +114,9 @@ Category? automaticCategory(
   Category? wording,
 }) =>
     merchantChoices[merchantKey(merchant)] ??
-    (merchant == null ? null : _firstMatch(_merchantRules, merchant)) ??
+    (merchant == null
+        ? null
+        : _ruleCategories.putIfAbsent(merchant, () => _firstMatch(_merchantRules, merchant))) ??
     wording;
 
 /// The category that a message's wording makes clear, whoever the merchant is.

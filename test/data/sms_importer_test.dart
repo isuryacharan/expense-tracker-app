@@ -36,6 +36,17 @@ void main() {
     expect(await saved(), hasLength(350));
   });
 
+  test('a big import updates the screens once', () async {
+    reader.inbox = [for (var id = 0; id < 700; id++) fakeDebit(id)];
+    final sizes = <int>[];
+    final subscription = database.watchTransactions().listen((rows) => sizes.add(rows.length));
+    addTearDown(subscription.cancel);
+    await pumpEventQueue();
+    await importer.import();
+    await pumpEventQueue();
+    expect(sizes, [0, 700]);
+  });
+
   test('then reads only recent messages', () async {
     reader.inbox = [fakeDebit(0)];
     await importer.import();

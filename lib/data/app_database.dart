@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:drift/drift.dart';
 
 import '../parsing/categorise.dart';
@@ -166,9 +168,10 @@ class AppDatabase extends _$AppDatabase {
           MerchantCategoriesCompanion.insert(merchant: merchantKey, category: category),
         );
         if (transactionId != null) {
-          await (update(transactions)..where((t) => t.id.equals(transactionId))).write(
-            const TransactionsCompanion(ownCategory: Value(null)),
-          );
+          // Changing no rows keeps watchTransactions from loading everything again.
+          await (update(transactions)
+                ..where((t) => t.id.equals(transactionId) & t.ownCategory.isNotNull()))
+              .write(const TransactionsCompanion(ownCategory: Value(null)));
         }
       });
 
@@ -210,9 +213,9 @@ class AppDatabase extends _$AppDatabase {
     final rows = await (select(
       transactions,
     )..where((t) => t.source.equalsValue(TransactionSource.manual).not())).get();
-    final matches = matchTransactions(
-      rows.map(
-        (row) => MatchCandidate(
+    final matches = await _match([
+      for (final row in rows)
+        MatchCandidate(
           id: row.id,
           amountMinor: row.amountMinor,
           currency: row.currency,
@@ -224,8 +227,7 @@ class AppDatabase extends _$AppDatabase {
           receivedAt: row.receivedAt,
           template: row.template,
         ),
-      ),
-    );
+    ]);
     await batch((batch) {
       for (final row in rows) {
         final match = matches[row.id] ?? const TransactionMatch();
@@ -246,4 +248,10 @@ class AppDatabase extends _$AppDatabase {
       }
     });
   });
+
+  /// Comparing many transactions would freeze the screen.
+  static Future<Map<int, TransactionMatch>> _match(List<MatchCandidate> candidates) async =>
+      candidates.length < 50
+      ? matchTransactions(candidates)
+      : await Isolate.run(() => matchTransactions(candidates));
 }

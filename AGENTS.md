@@ -18,6 +18,8 @@ Play Store release, no iOS version, no backend, no login.
 - Store money as integer paise, never floats.
 - Keep parsing as pure Dart functions in `lib/parsing`, separate from UI and native code. Raise
   `parserVersion` when parsing changes, so saved messages are parsed again.
+- Never block the UI isolate: work that grows with the number of messages runs in another isolate
+  or is cached per merchant.
 - Never read the owner's SMS through adb, and never ask them to paste real messages.
 
 ## Stack
@@ -46,6 +48,7 @@ Check the current Flutter and package docs before using an API. Add packages wit
 | `flutter test` | Unit and widget tests |
 | `flutter run` | Build, install and run the debug build |
 | `flutter run --release` | Build and install the offline release build |
+| `flutter run --release -t tool/perf/main.dart` | On an emulator: 6,000 made-up messages, logging every stall over 16 ms |
 
 ## Roadmap
 

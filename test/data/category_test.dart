@@ -29,4 +29,17 @@ void main() {
     expect(await own(), [null, Category.health]);
     expect(await database.watchMerchantCategories().first, {'demo': Category.other});
   });
+
+  test('choosing for a merchant does not load every transaction again', () async {
+    final database = AppDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    await SmsImporter(FakeSmsReader()..inbox = [fakeDebit(0)], database).import();
+    var loads = 0;
+    final subscription = database.watchTransactions().listen((_) => loads++);
+    addTearDown(subscription.cancel);
+    await pumpEventQueue();
+    await database.setMerchantCategory('demo', Category.food, transactionId: 1);
+    await pumpEventQueue();
+    expect(loads, 1);
+  });
 }
