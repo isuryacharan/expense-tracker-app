@@ -63,8 +63,7 @@ class AccountDetailScreen extends StatelessWidget {
               ListTile(
                 title: Text('Includes $label'),
                 trailing: TextButton(
-                  onPressed: () =>
-                      _save(const AccountSettingsCompanion(mergedInto: Value(null)), key: key),
+                  onPressed: () => database.separateAccount(key),
                   child: const Text('Separate'),
                 ),
               ),
@@ -102,8 +101,8 @@ class AccountDetailScreen extends StatelessWidget {
     ],
   );
 
-  Future<void> _save(AccountSettingsCompanion settings, {String? key}) =>
-      database.saveAccountSettings(key ?? accountKey, settings);
+  Future<void> _save(AccountSettingsCompanion settings) =>
+      database.saveAccountSettings(accountKey, settings);
 
   Future<void> _rename(BuildContext context, Account account) async {
     final name = await showDialog<String>(

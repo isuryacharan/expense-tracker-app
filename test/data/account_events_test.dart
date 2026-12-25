@@ -1,7 +1,7 @@
 import 'package:drift/native.dart';
+import 'package:expense_tracker/data/account_events.dart';
 import 'package:expense_tracker/data/app_database.dart';
 import 'package:expense_tracker/data/sms_importer.dart';
-import 'package:expense_tracker/features/accounts/account_events.dart';
 import 'package:expense_tracker/parsing/accounts.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:flutter_test/flutter_test.dart';

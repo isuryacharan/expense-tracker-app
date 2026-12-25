@@ -13,6 +13,11 @@ class MatchCandidate {
     required this.reference,
     required this.receivedAt,
     required this.template,
+    this.bank,
+    this.accountKey,
+    this.accountType,
+    this.balanceMinor,
+    this.isFromShop = false,
   });
 
   final int id;
@@ -27,6 +32,15 @@ class MatchCandidate {
 
   /// From [messageTemplate]. Null when the transaction didn't come from a message.
   final String? template;
+  final String? bank;
+
+  /// From findAccounts, so numbers that the owner merged count as one account.
+  final String? accountKey;
+  final AccountType? accountType;
+  final int? balanceMinor;
+
+  /// A shop or biller that confirms a payment, instead of a bank or payment app.
+  final bool isFromShop;
 }
 
 class TransactionMatch {
@@ -41,6 +55,8 @@ class TransactionMatch {
 }
 
 const _duplicateWindow = Duration(minutes: 10);
+const _shopWindow = Duration(minutes: 30);
+const _sameBalanceWindow = Duration(hours: 1);
 const _referenceWindow = Duration(days: 7);
 const _transferWindow = Duration(minutes: 30);
 const _billWindow = Duration(days: 3);
@@ -90,11 +106,15 @@ bool _sameKnown(String? a, String? b) =>
 bool _conflict(String? a, String? b) =>
     a != null && b != null && a.toLowerCase() != b.toLowerCase();
 
-/// Banks show 3 or 4 digits of the same account.
-bool _sameAccount(String? a, String? b) =>
-    a != null && b != null && (a.endsWith(b) || b.endsWith(a));
+bool _sameAccount(MatchCandidate a, MatchCandidate b) {
+  if (a.accountKey != null && a.accountKey == b.accountKey) return true;
+  final (first, second) = (a.account, b.account);
+  // Banks show 3 or 4 digits of the same account.
+  return first != null && second != null && (first.endsWith(second) || second.endsWith(first));
+}
 
-bool _accountConflict(String? a, String? b) => a != null && b != null && !_sameAccount(a, b);
+bool _accountConflict(MatchCandidate a, MatchCandidate b) =>
+    a.account != null && b.account != null && !_sameAccount(a, b);
 
 List<MatchCandidate> _removeDuplicates(
   List<MatchCandidate> group,
@@ -103,7 +123,12 @@ List<MatchCandidate> _removeDuplicates(
   final clusters = <List<MatchCandidate>>[];
   for (final transaction in group) {
     final cluster = clusters
-        .where((cluster) => cluster.any((other) => _isDuplicate(other, transaction)))
+        .where(
+          (cluster) =>
+              cluster.any((other) => _sameReference(other, transaction)) ||
+              cluster.any((other) => _isDuplicate(other, transaction)) &&
+                  !cluster.any((other) => _isDifferent(other, transaction)),
+        )
         .firstOrNull;
     cluster == null ? clusters.add([transaction]) : cluster.add(transaction);
   }
@@ -120,21 +145,81 @@ List<MatchCandidate> _removeDuplicates(
   ];
 }
 
+/// A name says more than a UPI id.
 int _detail(MatchCandidate t) =>
-    (t.merchant == null ? 0 : 4) + (t.account == null ? 0 : 2) + (t.reference == null ? 0 : 1);
+    (t.merchant == null ? 0 : (t.merchant!.contains('@') ? 6 : 8)) +
+    (t.account == null ? 0 : 4) +
+    (t.reference == null ? 0 : 2) +
+    (t.balanceMinor == null ? 0 : 1);
+
+/// Money that moved the other way, or not at all, is another transaction whatever else matches.
+bool _sameMovement(MatchCandidate a, MatchCandidate b) =>
+    a.direction == b.direction &&
+    (a.kind == TransactionKind.failed) == (b.kind == TransactionKind.failed);
+
+bool _sameReference(MatchCandidate a, MatchCandidate b) =>
+    _sameMovement(a, b) && _sameKnown(a.reference, b.reference) && _gap(a, b) <= _referenceWindow;
+
+/// An account can't have the same balance after two payments, unless money came in between.
+bool _sameBalance(MatchCandidate a, MatchCandidate b) =>
+    a.balanceMinor != null && a.balanceMinor == b.balanceMinor && _sameAccount(a, b);
+
+/// Something in the messages says that these are two transactions.
+bool _isDifferent(MatchCandidate a, MatchCandidate b) {
+  if (!_sameMovement(a, b)) return true;
+  if (_sameReference(a, b)) return false;
+  if (_referenceConflict(a.reference, b.reference)) return true;
+  if (_sameBalance(a, b)) return false;
+  final bothBalances = a.balanceMinor != null && b.balanceMinor != null;
+  if (bothBalances && _sameAccount(a, b)) return true;
+  // One alert is sent once for each transaction.
+  if (a.template == null || b.template == null || a.template == b.template) return true;
+  final merchants = _compareMerchants(a.merchant, b.merchant);
+  if (merchants == _Match.no && !a.isFromShop && !b.isFromShop) return true;
+  return _accountConflict(a, b) && !(merchants == _Match.yes && _canBeCardAndAccount(a, b));
+}
 
 bool _isDuplicate(MatchCandidate a, MatchCandidate b) {
-  if (a.direction != b.direction) return false;
-  if ((a.kind == TransactionKind.failed) != (b.kind == TransactionKind.failed)) return false;
-  if (a.reference != null && b.reference != null) {
-    return a.reference == b.reference && _gap(a, b) <= _referenceWindow;
-  }
-  return _sameAccount(a.account, b.account) &&
-      !_conflict(a.merchant, b.merchant) &&
-      a.template != null &&
-      b.template != null &&
-      a.template != b.template &&
-      _gap(a, b) <= _duplicateWindow;
+  final gap = _gap(a, b);
+  // Checked first, because an amount can repeat hundreds of times.
+  if (gap > _sameBalanceWindow || _isDifferent(a, b)) return false;
+  if (_sameBalance(a, b)) return gap <= _sameBalanceWindow;
+  if (a.isFromShop != b.isFromShop) return gap <= _shopWindow;
+  final hasProof = _sameAccount(a, b) || _compareMerchants(a.merchant, b.merchant) == _Match.yes;
+  return hasProof && gap <= _duplicateWindow;
+}
+
+/// A bank can report one payment for the debit card and again for its account.
+bool _canBeCardAndAccount(MatchCandidate a, MatchCandidate b) =>
+    a.bank != null &&
+    a.bank == b.bank &&
+    a.accountType != AccountType.creditCard &&
+    b.accountType != AccountType.creditCard;
+
+/// Banks and apps can each have their own reference for one payment, so only references that look
+/// alike can prove that there were two.
+bool _referenceConflict(String? a, String? b) {
+  if (!_conflict(a, b)) return false;
+  String shape(String reference) =>
+      reference.replaceAll(RegExp('[A-Za-z]'), 'A').replaceAll(RegExp(r'\d'), '0');
+  return shape(a!) == shape(b!);
+}
+
+enum _Match { yes, no, unclear }
+
+_Match _compareMerchants(String? a, String? b) {
+  if (a == null || b == null) return _Match.unclear;
+  String simple(String name) =>
+      name.split('@').first.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+  final (first, second) = (simple(a), simple(b));
+  if (first == second) return _Match.yes;
+  final (short, long) = first.length < second.length ? (first, second) : (second, first);
+  // "DEMO STOR" and "DEMO STORE PVT LTD".
+  if (short.length >= 4 && long.contains(short)) return _Match.yes;
+  // A UPI id such as 9800000000@bank doesn't have to look like the name.
+  if (a.contains('@') != b.contains('@')) return _Match.unclear;
+  // "SWIGGY BANGALORE" and "SWIGGY LIMITED".
+  return short.length >= 5 && long.startsWith(short.substring(0, 5)) ? _Match.unclear : _Match.no;
 }
 
 bool _canTransfer(MatchCandidate t) =>
@@ -160,12 +245,12 @@ void _matchTransfers(List<MatchCandidate> group, Map<int, TransactionMatch> matc
 
 bool _hasSameReference(MatchCandidate debit, MatchCandidate credit) =>
     _sameKnown(debit.reference, credit.reference) &&
-    !_sameAccount(debit.account, credit.account) &&
+    !_sameAccount(debit, credit) &&
     _gap(debit, credit) <= _billWindow;
 
 bool _looksLikeTransfer(MatchCandidate debit, MatchCandidate credit) {
   if (_conflict(debit.reference, credit.reference)) return false;
-  if (_sameAccount(debit.account, credit.account)) return false;
+  if (_sameAccount(debit, credit)) return false;
   // Card bills and wallet top-ups can take days to arrive.
   if (credit.kind == TransactionKind.transfer) return _gap(debit, credit) <= _billWindow;
   return debit.account != null && credit.account != null && _gap(debit, credit) <= _transferWindow;
@@ -186,8 +271,8 @@ void _matchRefunds(List<MatchCandidate> group, Map<int, TransactionMatch> matche
     final sameReference = earlier.where((t) => _sameKnown(t.reference, refund.reference)).toList();
     final similar = earlier.where((t) {
       if (_conflict(t.merchant, refund.merchant)) return false;
-      if (_accountConflict(t.account, refund.account)) return false;
-      return _sameKnown(t.merchant, refund.merchant) || _sameAccount(t.account, refund.account);
+      if (_accountConflict(t, refund)) return false;
+      return _sameKnown(t.merchant, refund.merchant) || _sameAccount(t, refund);
     }).toList();
     // Leave it unlinked when more than one payment could be the original.
     final original = sameReference.length == 1

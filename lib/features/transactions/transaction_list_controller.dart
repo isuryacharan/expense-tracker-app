@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../../categories/category_model.dart';
 import '../../categories/category_suggester.dart';
+import '../../data/account_events.dart';
 import '../../data/app_database.dart';
 import '../../data/sms_importer.dart';
 import '../../parsing/accounts.dart';
@@ -12,7 +13,6 @@ import '../../parsing/parse_transaction.dart';
 import '../../parsing/transaction_sms.dart';
 import '../../sms/sms_message.dart';
 import '../../sms/sms_reader.dart';
-import '../accounts/account_events.dart';
 import 'category_picker.dart';
 import 'transaction_format.dart';
 

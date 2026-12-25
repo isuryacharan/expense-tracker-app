@@ -4,7 +4,7 @@ import 'transaction_sms.dart';
 
 /// Raise this when parsing or categoryFromWording changes, so messages that were already imported
 /// are parsed again.
-const parserVersion = 4;
+const parserVersion = 5;
 
 /// Extracts the transaction from an SMS, or returns null when it isn't a transaction message.
 ParsedTransaction? parseTransaction({
@@ -20,7 +20,9 @@ ParsedTransaction? parseTransaction({
   final amount = amounts.first;
 
   final kindFromText = _findKind(text);
-  final (direction, directionIsClear) = _findDirection(text, kindFromText);
+  final (direction, directionIsClear) = _isShopReceipt(sender, text)
+      ? (Direction.debit, true)
+      : _findDirection(text, kindFromText);
 
   final kind = kindFromText ?? _kindFor(direction, text);
   return ParsedTransaction(
@@ -143,6 +145,18 @@ TransactionKind _kindFor(Direction direction, String text) {
   }
   return _cash.hasMatch(text) ? TransactionKind.cashWithdrawal : TransactionKind.payment;
 }
+
+final _paymentReceived = _pattern(
+  r'\breceived (?:your |the |a )?payment\b|\bpayment\b(?:[^.]|\.\d){0,60}\breceived\b(?! from (?!you))',
+);
+
+/// "We have received your payment" from a shop or biller: the owner paid.
+bool _isShopReceipt(String sender, String text) =>
+    bankOfSender(sender) == null &&
+    _paymentReceived.hasMatch(text) &&
+    !_accountNumber.hasMatch(text) &&
+    !_walletWord.hasMatch(text) &&
+    _findKind(text) == null;
 
 final _toBeneficiary = _pattern(r'\bcredited to (the |your )?(beneficiary|payee)\b');
 final _directionWord = _pattern(

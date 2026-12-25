@@ -1,7 +1,7 @@
-import '../../data/app_database.dart';
-import '../../parsing/accounts.dart';
-import '../../parsing/banks.dart';
-import '../../parsing/parsed_transaction.dart';
+import '../parsing/accounts.dart';
+import '../parsing/banks.dart';
+import '../parsing/parsed_transaction.dart';
+import 'app_database.dart';
 
 /// Turns saved rows into input for findAccounts. Cash entries have no account.
 List<AccountEvent> accountEvents(

@@ -3,9 +3,11 @@ import 'dart:isolate';
 import 'package:drift/drift.dart';
 
 import '../parsing/accounts.dart';
+import '../parsing/banks.dart';
 import '../parsing/categorise.dart';
 import '../parsing/match_transactions.dart';
 import '../parsing/parsed_transaction.dart';
+import 'account_events.dart';
 
 part 'app_database.g.dart';
 
@@ -152,18 +154,19 @@ class AppDatabase extends _$AppDatabase {
 
   Stream<List<BalanceReport>> watchBalanceReports() => select(balanceReports).watch();
 
-  Stream<Map<String, AccountChoices>> watchAccountChoices() => select(accountSettings).watch().map(
-    (rows) => {
-      for (final row in rows)
-        row.accountKey: AccountChoices(
-          name: row.name,
-          type: row.type,
-          mergedInto: row.mergedInto,
-          isHidden: row.isHidden,
-          creditLimitMinor: row.creditLimitMinor,
-        ),
-    },
-  );
+  Stream<Map<String, AccountChoices>> watchAccountChoices() =>
+      select(accountSettings).watch().map(_toChoices);
+
+  static Map<String, AccountChoices> _toChoices(List<AccountSettingsRow> rows) => {
+    for (final row in rows)
+      row.accountKey: AccountChoices(
+        name: row.name,
+        type: row.type,
+        mergedInto: row.mergedInto,
+        isHidden: row.isHidden,
+        creditLimitMinor: row.creditLimitMinor,
+      ),
+  };
 
   /// Changes only what [settings] contains.
   Future<void> saveAccountSettings(String accountKey, AccountSettingsCompanion settings) =>
@@ -176,7 +179,14 @@ class AppDatabase extends _$AppDatabase {
         for (final key in keys) {
           await saveAccountSettings(key, AccountSettingsCompanion(mergedInto: Value(into)));
         }
+        // Two messages about one payment can now turn out to be about one account.
+        await updateMatches();
       });
+
+  Future<void> separateAccount(String key) => transaction(() async {
+    await saveAccountSettings(key, const AccountSettingsCompanion(mergedInto: Value(null)));
+    await updateMatches();
+  });
 
   Future<SavedTransaction?> transactionById(int id) =>
       (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
@@ -298,21 +308,8 @@ class AppDatabase extends _$AppDatabase {
     final rows = await (select(
       transactions,
     )..where((t) => t.source.equalsValue(TransactionSource.manual).not())).get();
-    final matches = await _match([
-      for (final row in rows)
-        MatchCandidate(
-          id: row.id,
-          amountMinor: row.amountMinor,
-          currency: row.currency,
-          direction: row.direction,
-          kind: row.kind,
-          merchant: row.merchant,
-          account: row.account,
-          reference: row.reference,
-          receivedAt: row.receivedAt,
-          template: row.template,
-        ),
-    ]);
+    final choices = _toChoices(await select(accountSettings).get());
+    final matches = await _match(rows, choices);
     await batch((batch) {
       for (final row in rows) {
         final match = matches[row.id] ?? const TransactionMatch();
@@ -335,8 +332,48 @@ class AppDatabase extends _$AppDatabase {
   });
 
   /// Comparing many transactions would freeze the screen.
-  static Future<Map<int, TransactionMatch>> _match(List<MatchCandidate> candidates) async =>
-      candidates.length < 50
-      ? matchTransactions(candidates)
-      : await Isolate.run(() => matchTransactions(candidates));
+  static Future<Map<int, TransactionMatch>> _match(
+    List<SavedTransaction> rows,
+    Map<String, AccountChoices> choices,
+  ) async => rows.length < 50
+      ? _matchRows(rows, choices)
+      : await Isolate.run(() => _matchRows(rows, choices));
+
+  static Map<int, TransactionMatch> _matchRows(
+    List<SavedTransaction> rows,
+    Map<String, AccountChoices> choices,
+  ) {
+    final accountKeys = findAccounts(
+      accountEvents(rows, const [], const []),
+      choices,
+    ).keyOfTransaction;
+    final knownSenders = <String, bool>{};
+    bool isKnown(String sender) =>
+        knownSenders.putIfAbsent(sender, () => bankOfSender(sender) != null);
+    return matchTransactions([
+      for (final row in rows)
+        MatchCandidate(
+          id: row.id,
+          amountMinor: row.amountMinor,
+          currency: row.currency,
+          direction: row.direction,
+          kind: row.kind,
+          merchant: row.merchant,
+          account: row.account,
+          reference: row.reference,
+          receivedAt: row.receivedAt,
+          template: row.template,
+          bank: row.bank,
+          accountKey: accountKeys[row.id],
+          accountType: row.accountType,
+          balanceMinor: row.balanceMinor,
+          isFromShop:
+              row.account == null &&
+              row.accountType == null &&
+              row.sender != null &&
+              row.bank == unknownBankName(row.sender!) &&
+              !isKnown(row.sender!),
+        ),
+    ]);
+  }
 }
