@@ -8,41 +8,33 @@ Play Store release, no iOS version, no backend, no login.
 
 - SMS content never leaves the phone: no network calls with user data, no analytics, no crash
   reporting. `android.allowBackup` stays `false`.
-- Release builds have no `INTERNET` permission (`plugins/withOfflineRelease.js`). Keep it that way.
+- Release builds have no `INTERNET` permission. Only the debug and profile manifests declare it, for
+  Flutter's tooling. Keep it that way.
 - Never log message bodies and never commit real messages. Test fixtures must be fake.
 - The only SMS permissions are `READ_SMS` and `RECEIVE_SMS`. Never request `SEND_SMS`.
 - Ignore OTP messages and never store them.
 - Store money as integer paise, never floats.
-- Keep parsing as pure TypeScript functions in `src/parsing`, separate from UI and native code.
+- Keep parsing as pure Dart functions in `lib/parsing`, separate from UI and native code.
 - Never read the owner's SMS through adb, and never ask them to paste real messages.
 
 ## Stack
 
-- Expo SDK 58, development build (not Expo Go), Expo Router, strict TypeScript
-- `modules/sms-reader`: local Expo module in Kotlin
-- From milestone 2: expo-sqlite with SQLCipher and Drizzle; encryption key in expo-secure-store
-- Later: Victory Native for charts, react-native-fast-tflite for ML
+- Flutter stable, Android only, Dart with strict analysis
+- SMS access: Kotlin in the app's `android/` folder, over a MethodChannel and an EventChannel
+- From milestone 2: Drift on SQLCipher; encryption key in flutter_secure_storage
+- Later: a chart package and an on-device ML package, chosen when they are needed
 
-Expo changes every release. Check the docs for the installed SDK before using an API
-(https://docs.expo.dev/versions/v58.0.0/, or add `.md` to any docs URL). Install packages with
-`npx expo install <package>`. ESLint stays on 9 until eslint-config-expo's plugins support 10.
-
-`android/` is generated and git-ignored. Never edit it by hand: change `app.json`, a config plugin
-or `modules/sms-reader`.
+Check the current Flutter and package docs before using an API. Add packages with
+`flutter pub add <package>`, and only when a milestone needs them.
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `npm run typecheck` | TypeScript check |
-| `npm run lint` | ESLint, warnings fail |
-| `npm test` | Jest unit tests |
-| `npx expo run:android` | Build and install the development build, then start Metro |
-| `npm start` | Start Metro only, when no native code changed |
-| `npm run android:release` | Build and install the offline release build |
-| `npx expo prebuild --clean -p android` | Regenerate `android/` after config changes |
-
-Builds need JDK 17 and `ANDROID_HOME`.
+| `flutter analyze` | Type checks and lints |
+| `flutter test` | Unit and widget tests |
+| `flutter run` | Build, install and run the debug build |
+| `flutter run --release` | Build and install the offline release build |
 
 ## Roadmap
 
