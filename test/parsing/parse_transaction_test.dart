@@ -10,12 +10,44 @@ ParsedTransaction? _parse(String body, {String sender = 'AD-DEMOBK-S'}) =>
     parseTransaction(sender: sender, body: body, receivedAt: _received);
 
 void main() {
+  test('a payment without a verb is clear', () {
+    expect(_parse('Txn Rs.60.00 On DEMO Bank Card 1234 At DEMO SHOP')!.needsReview, isFalse);
+  });
+
   const debit = Direction.debit;
   const credit = Direction.credit;
   const payment = TransactionKind.payment;
 
   // body, paise, direction, kind, merchant, account, reference
   final cases = <(String, int, Direction, TransactionKind, String?, String?, String?)>[
+    (
+      'Txn Rs.349.00 On HDFC Bank Card 1234 At DEMO SHOP by UPI 600000000005 On 05-01 Not You? '
+          'Call 18000000000/SMS BLOCK CC 1234 to 7000000000',
+      34900,
+      debit,
+      payment,
+      'DEMO SHOP',
+      '1234',
+      '600000000005',
+    ),
+    (
+      'Txn Rs.60.00 On HDFC Bank Card 1234 At demo.shop@demobank by UPI 600000000006 On 05-01',
+      6000,
+      debit,
+      payment,
+      'demo.shop@demobank',
+      '1234',
+      '600000000006',
+    ),
+    (
+      'UPI txn Rs 500 credited to A/c XX1234 from DEMO PERSON',
+      50000,
+      credit,
+      payment,
+      'DEMO PERSON',
+      '1234',
+      null,
+    ),
     (
       'Sent Rs.500.00 From HDFC Bank A/C *1234 To DEMO STORE On 05/01/26 Ref 600000000001 '
           'Not You? Call 18000000000/SMS BLOCK UPI to 7000000000',

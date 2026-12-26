@@ -4,7 +4,7 @@ import 'transaction_sms.dart';
 
 /// Raise this when parsing or categoryFromWording changes, so messages that were already imported
 /// are parsed again.
-const parserVersion = 5;
+const parserVersion = 6;
 
 /// Extracts the transaction from an SMS, or returns null when it isn't a transaction message.
 ParsedTransaction? parseTransaction({
@@ -174,7 +174,9 @@ final _directionWord = _pattern(
   }
   if (_toBeneficiary.hasMatch(text)) return (Direction.debit, true);
   final match = _directionWord.firstMatch(text);
-  if (match == null) return (Direction.debit, kind == TransactionKind.failed);
+  if (match == null) {
+    return (Direction.debit, kind == TransactionKind.failed || isPlainTxn(text));
+  }
   return (match.namedGroup('credit') != null ? Direction.credit : Direction.debit, true);
 }
 

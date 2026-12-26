@@ -18,7 +18,7 @@ bool isLikelyTransactionSms(String sender, String body) => whySkipped(sender, bo
   final text = removeHypotheticals(fullText);
   if (!_amount.hasMatch(text)) return (reason: SkipReason.noAmount, word: null);
 
-  final hasMovement = _movement.hasMatch(text);
+  final hasMovement = _movement.hasMatch(text) || isPlainTxn(text);
   if (!hasMovement && !_attempt.hasMatch(text)) {
     return (reason: SkipReason.notCompleted, word: null);
   }
@@ -38,6 +38,9 @@ bool isLikelyTransactionSms(String sender, String body) => whySkipped(sender, bo
       ? null
       : (reason: SkipReason.noAccount, word: null);
 }
+
+/// Some card alerts have no verb: "Txn Rs.349 On HDFC Bank Card 1234 At DEMO SHOP".
+bool isPlainTxn(String text) => _plainTxn.hasMatch(text);
 
 /// Whether a message could tell the balance of the owner's account.
 bool canReportBalance(String sender, String body) =>
@@ -99,6 +102,8 @@ final _movement = _pattern(
   r'\b(debited|credited|deducted|withdrawn|spent|paid|sent|received|charged|transferred|'
   r'deposited|refunded|reversed|added|loaded|recharged)\b',
 );
+
+final _plainTxn = _pattern(r'\b(txn|transaction)\s*:?\s*(rs|inr|₹)\s*[.:]?\s*\d');
 
 /// Weaker wording that also appears in adverts, plus failed attempts.
 final _attempt = _pattern(

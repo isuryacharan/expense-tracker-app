@@ -74,6 +74,11 @@ const transactions = <Case>[
     'AD-DEMOCD-S',
     'Rs 8,000 spent on Card XX9876 at DEMO MART. Convert to EMI with exclusive offers: demo.example',
   ),
+  (
+    'card payment without a verb',
+    'AD-HDFCBK-S',
+    'Txn Rs.349.00 On HDFC Bank Card 1234 At DEMO SHOP by UPI 600000000005 On 05-01 Not You?',
+  ),
   // UPI
   (
     'UPI without a currency',
@@ -153,6 +158,7 @@ const others = <Case>[
     'Spend Rs 2000 on Card ending 9876 and get Rs 200 cashback credited. T&C apply',
   ),
   ('discount', 'VM-DEMOSH-P', 'Flat 50% off up to Rs 500 when you pay with UPI. Use code DEMO50'),
+  ('offer on a txn', 'AD-DEMOCD-P', 'Get 10% off on your next txn. Txn Rs 500 or more. T&C apply'),
   ('gaming bonus', 'VM-DEMOGM-P', 'Rs 500 bonus added to your wallet. Play now!'),
   (
     'EMI conversion offer',
