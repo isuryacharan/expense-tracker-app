@@ -57,9 +57,17 @@ Messages from other banks can work too, since parsing depends on the wording rat
 
 ## Install
 
-There is no Play Store release or ready-made APK yet, so you build it yourself.
+1. On your phone, download the APK from the [latest release](https://github.com/isuryacharan/expense-tracker-app/releases/latest).
+2. Open it, and allow your browser to install apps if Android asks.
+3. Open Expense Tracker and allow SMS access.
 
-You need [Flutter](https://docs.flutter.dev/get-started/install) (stable, with Dart 3.14.4 or newer), the Android SDK and a phone with Android 7 or newer.
+It needs a 64-bit ARM phone with Android 7 or newer, which covers most current phones. It isn't on Google Play, so Android or Play Protect may warn you about it. If Android blocks the SMS permission, open the app's page in Android's settings, tap the menu in the corner and choose **Allow restricted settings**.
+
+The app can't check for updates because it has no internet access. To hear about new versions, choose **Watch → Custom → Releases** on this page.
+
+### Build it yourself
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) (stable, with Dart 3.14.4 or newer) and the Android SDK.
 
 ```sh
 git clone https://github.com/isuryacharan/expense-tracker-app.git
@@ -68,7 +76,7 @@ flutter pub get
 flutter run --release
 ```
 
-The release build is signed with your computer's debug key. Keep `~/.android/debug.keystore` safe: without it, a later version can't be installed over the one you have.
+Your own build is signed with your computer's debug key, so it can't be installed over the downloaded app, or the other way round. Uninstalling the app deletes its data.
 
 **Want to look around first?** This runs the app with made-up payments and never reads your SMS. It shares the app's database, so use an emulator or a phone without the real app:
 
