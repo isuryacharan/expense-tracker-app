@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="widget_ground">#FF121620</color>
+    <!-- The ground behind Overview, with its two lights. -->
+    <color name="widget_base">#FF090A0E</color>
+    <color name="widget_top">#FF2B1720</color>
+    <color name="widget_top_half">#8C2B1720</color>
+    <color name="widget_top_clear">#002B1720</color>
+    <color name="widget_side">#FF0F2140</color>
+    <color name="widget_side_half">#8C0F2140</color>
+    <color name="widget_side_clear">#000F2140</color>
+    <color name="widget_edge">#24FFFFFF</color>
 </resources>

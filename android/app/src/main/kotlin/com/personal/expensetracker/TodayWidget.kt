@@ -12,17 +12,20 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
-import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
+import android.util.SizeF
+import android.view.View
 import android.widget.RemoteViews
-import kotlin.math.hypot
-import kotlin.math.min
+import kotlin.math.ceil
 
-/** The home screen widget with today's spending. */
+/**
+ * The home screen widget with today's spending. The launcher lays out its parts and picks the layout for
+ * its size, so resizing or moving it never waits for the app.
+ */
 internal class TodayWidget : AppWidgetProvider() {
     // Also runs after a restart. The amounts aren't kept anywhere, so an update works them out.
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -35,7 +38,10 @@ internal class TodayWidget : AppWidgetProvider() {
         manager: AppWidgetManager,
         id: Int,
         options: Bundle
-    ) = SpendingJob.schedule(context, null, 0)
+    ) {
+        // Launchers call this many times during one drag. Only older Androids need the app for it.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) SpendingJob.schedule(context, null, 0)
+    }
 
     override fun onDisabled(context: Context) = SpendingNotifications(context).setAlarms()
 
@@ -58,44 +64,33 @@ internal class TodayWidget : AppWidgetProvider() {
         /** Takes a moment, so call it off the main thread. */
         fun show(context: Context, content: Map<String, Any>) {
             val manager = AppWidgetManager.getInstance(context) ?: return
-            for (id in ids(context)) {
+            val ids = ids(context)
+            if (ids.isEmpty()) return
+            val parts = WidgetParts(context, content)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // The launcher takes the closest one that fits. Sizes are in dp.
+                val views = RemoteViews(
+                    mapOf(
+                        SizeF(110f, 40f) to parts.small(),
+                        SizeF(110f, 150f) to parts.tall(),
+                        SizeF(250f, 80f) to parts.strip(),
+                        SizeF(250f, 150f) to parts.wide(),
+                    )
+                )
+                manager.updateAppWidget(ids, views)
+                return
+            }
+            for (id in ids) {
                 val options = manager.getAppWidgetOptions(id)
                 // Upright, a widget has its smallest width and its largest height.
                 val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
                 val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
-                val drawing = WidgetDrawing(
-                    context,
-                    content,
-                    if (width > 0) width.coerceIn(100, 460) else 160,
-                    if (height > 0) height.coerceIn(48, 460) else 160,
-                )
-                val views = RemoteViews(context.packageName, R.layout.today_widget)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    views.setIcon(
-                        android.R.id.background,
-                        "setImageIcon",
-                        Icon.createWithBitmap(drawing.draw(false)),
-                        Icon.createWithBitmap(drawing.draw(true)),
-                    )
-                } else {
-                    val night = context.resources.configuration.uiMode and
-                        Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-                    views.setImageViewBitmap(android.R.id.background, drawing.draw(night))
+                val views = when {
+                    width >= 250 && height >= 150 -> parts.wide()
+                    width >= 250 && height >= 80 -> parts.strip()
+                    height >= 150 || height == 0 -> parts.tall()
+                    else -> parts.small()
                 }
-                views.setContentDescription(
-                    android.R.id.background,
-                    "${content["amount"]} spent today, ${content["month"]}"
-                )
-                views.setOnClickPendingIntent(
-                    android.R.id.background,
-                    PendingIntent.getActivity(
-                        context,
-                        0,
-                        Intent(context, MainActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                    )
-                )
                 manager.updateAppWidget(id, views)
             }
         }
@@ -103,124 +98,108 @@ internal class TodayWidget : AppWidgetProvider() {
 }
 
 /**
- * Draws the whole widget as a picture, because Android gives widgets neither the app's fonts nor its
- * bubbles. Sizes are in dp.
+ * The widget's text and bubbles as pictures, because Android gives widgets neither the app's fonts nor
+ * its bubbles. Sizes are in dp.
  */
-private class WidgetDrawing(
-    context: Context,
-    private val content: Map<String, Any>,
-    private val width: Int,
-    private val height: Int,
-) {
-    private val scale = context.resources.displayMetrics.density
-    private val corner = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        context.resources.getDimension(android.R.dimen.system_app_widget_background_radius) / scale
-    } else {
-        24f
-    }
-    private val bold = font(context, "InterTight-700")
-    private val semibold = font(context, "InterTight-600")
-    private val icons = font(context, "Phosphor-Fill")
+private class WidgetParts(private val context: Context, private val content: Map<String, Any>) {
+    /** The same picture for the light and the dark theme. */
+    private class Picture(val light: Bitmap, val dark: Bitmap)
 
-    private fun font(context: Context, name: String) =
+    private val scale = context.resources.displayMetrics.density
+    private val bold = font("InterTight-700")
+    private val semibold = font("InterTight-600")
+    private val icons = font("Phosphor-Fill")
+    private val amount = content["amount"] as String
+    private val month = content["month"] as String
+
+    private val label = picture { text("Today", semibold, 13f, soft(it)) }
+    private val total = picture { text(month, semibold, 12f, soft(it)) }
+    private val largeAmount = picture { text(amount, bold, 36f, ink(it)) }
+    private val smallAmount = picture { text(amount, bold, 31f, ink(it)) }
+    private val square = picture { bubbles(150f, 150f, it) }
+    private val strip = picture { bubbles(180f, 92f, it) }
+
+    /** Without the month, which would be too small to read. */
+    fun small() = views(R.layout.today_widget_low, smallAmount, square).apply {
+        setViewVisibility(R.id.widget_month, View.GONE)
+    }
+
+    fun strip() = views(R.layout.today_widget_low, smallAmount, strip)
+
+    fun tall() = views(R.layout.today_widget_tall, largeAmount, square)
+
+    fun wide() = views(R.layout.today_widget_wide, largeAmount, square)
+
+    private fun views(layout: Int, amountPicture: Picture, bubbles: Picture): RemoteViews {
+        val views = RemoteViews(context.packageName, layout)
+        views.show(R.id.widget_label, label)
+        views.show(R.id.widget_amount, amountPicture)
+        views.show(R.id.widget_month, total)
+        views.show(R.id.widget_bubbles, bubbles)
+        views.setContentDescription(android.R.id.background, "$amount spent today, $month")
+        views.setOnClickPendingIntent(
+            android.R.id.background,
+            PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        )
+        return views
+    }
+
+    private fun RemoteViews.show(view: Int, picture: Picture) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setIcon(
+                view,
+                "setImageIcon",
+                Icon.createWithBitmap(picture.light),
+                Icon.createWithBitmap(picture.dark)
+            )
+        } else {
+            val isNight = context.resources.configuration.uiMode and
+                Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            setImageViewBitmap(view, if (isNight) picture.dark else picture.light)
+        }
+    }
+
+    private fun picture(draw: (isDark: Boolean) -> Bitmap) = Picture(draw(false), draw(true))
+
+    private fun font(name: String) =
         Typeface.createFromAsset(context.assets, "flutter_assets/assets/fonts/$name.ttf")
 
-    fun draw(isDark: Boolean): Bitmap {
+    private fun ink(isDark: Boolean) = if (isDark) 0xFFF5F5F7.toInt() else 0xFF14151A.toInt()
+
+    private fun soft(isDark: Boolean) = if (isDark) 0xABF5F5F7.toInt() else 0xB814151A.toInt()
+
+    /** The rupee sign of a large amount is paler, as in the app. */
+    private fun text(text: String, font: Typeface, size: Float, color: Int): Bitmap {
+        val isLarge = size > 20
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+        paint.typeface = font
+        paint.textSize = size * scale
+        paint.letterSpacing = if (isLarge) -0.03f else 0f
+        paint.color = color
+        val signEnd = if (isLarge) text.indexOf('₹') + 1 else 0
+        val sign = text.substring(0, signEnd)
+        val signWidth = paint.measureText(sign)
+        val rest = text.substring(signEnd)
         val bitmap = Bitmap.createBitmap(
-            (width * scale).toInt(),
-            (height * scale).toInt(),
+            ceil(signWidth + paint.measureText(rest) + scale).toInt(),
+            ceil(paint.textSize * 1.12f).toInt(),
             Bitmap.Config.ARGB_8888
         )
         val canvas = Canvas(bitmap)
-        canvas.scale(scale, scale)
-        drawGround(canvas, isDark)
-
-        val ink = if (isDark) 0xFFF5F5F7.toInt() else 0xFF14151A.toInt()
-        val soft = if (isDark) 0xABF5F5F7.toInt() else 0xB814151A.toInt()
-        val isWide = width >= height * 1.45
-        // The month doesn't fit next to the bubbles in readable letters.
-        val isLow = height < 100 || (isWide && width < 230)
-        val side = if (isLow) 14f else 16f
-        val textWidth = if (isWide) width * 0.5f - side else width - side * 2
-        val amount = content["amount"] as String
-        val month = content["month"] as String
-
-        if (isLow) {
-            // One line of small print and the amount, in the middle of the height.
-            val amountPaint = fitted(bold, amount, min(32f, height * 0.42f), textWidth, ink)
-            val label = fitted(semibold, "Today", 12f, textWidth, soft)
-            val block = 12f + amountPaint.textSize * 0.98f
-            val top = (height - block) / 2
-            canvas.drawText("Today", side, top + 10f, label)
-            drawAmount(canvas, amount, side, top + block - amountPaint.textSize * 0.08f, amountPaint)
-        } else {
-            canvas.drawText("Today", side, 27f, fitted(semibold, "Today", 13f, textWidth, soft))
-            val paint = fitted(bold, amount, if (isWide) 38f else 34f, textWidth, ink)
-            val baseline = 34f + paint.textSize * 0.86f
-            drawAmount(canvas, amount, side, baseline, paint)
-            val small = fitted(semibold, month, 12f, textWidth, soft)
-            val monthLine = if (isWide) height - 17f else baseline + 18f
-            canvas.drawText(month, side, monthLine, small)
-        }
-
-        val area = when {
-            isWide -> RectF(width * 0.5f + 4, 8f, width - 10f, height - 8f)
-            isLow -> null
-            else -> RectF(12f, 92f, width - 12f, height - 10f)
-        }
-        if (area != null && area.width() > 40 && area.height() > 28) drawBubbles(canvas, area, isDark)
+        val baseline = paint.textSize * 0.88f
+        canvas.drawText(rest, signWidth, baseline, paint)
+        paint.alpha = 115
+        canvas.drawText(sign, 0f, baseline, paint)
         return bitmap
     }
 
-    private fun drawGround(canvas: Canvas, isDark: Boolean) {
-        val shape = RectF(0f, 0f, width.toFloat(), height.toFloat())
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        fun fill() = canvas.drawRoundRect(shape, corner, corner, paint)
-        paint.color = if (isDark) 0xFF090A0E.toInt() else 0xFFECEEF3.toInt()
-        fill()
-        // The two lights behind Overview.
-        fun light(color: Int, x: Float, y: Float) {
-            val clear = color and 0xFFFFFF
-            paint.shader = RadialGradient(
-                x,
-                y,
-                hypot(width.toFloat(), height.toFloat()) * 0.85f,
-                intArrayOf(color, clear or (0x8C shl 24), clear),
-                floatArrayOf(0f, 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            fill()
-        }
-        light(if (isDark) 0xFF2B1720.toInt() else 0xFFFFE3D6.toInt(), width * 0.1f, 0f)
-        light(if (isDark) 0xFF0F2140.toInt() else 0xFFD6E2FF.toInt(), width.toFloat(), height * 0.7f)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1f
-        paint.color = if (isDark) 0x24FFFFFF else 0x8CFFFFFF.toInt()
-        shape.inset(0.5f, 0.5f)
-        fill()
-    }
-
-    /** The rupee sign is paler, as in the app. */
-    private fun drawAmount(canvas: Canvas, amount: String, x: Float, y: Float, paint: Paint) {
-        val sign = amount.substringBefore('₹', "") + if ('₹' in amount) "₹" else ""
-        val pale = Paint(paint).apply { alpha = 115 }
-        canvas.drawText(sign, x, y, pale)
-        canvas.drawText(amount.removePrefix(sign), x + paint.measureText(sign), y, paint)
-    }
-
-    /** Smaller when [text] would not fit. */
-    private fun fitted(font: Typeface, text: String, size: Float, room: Float, color: Int) =
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = font
-            textSize = size
-            letterSpacing = if (size > 20) -0.03f else 0f
-            this.color = color
-            val needed = measureText(text)
-            if (needed > room) textSize = size * room / needed
-        }
-
-    private fun drawBubbles(canvas: Canvas, area: RectF, isDark: Boolean) {
+    /** At most [width] by [height], without empty space around the bubbles. */
+    private fun bubbles(width: Float, height: Float, isDark: Boolean): Bitmap {
         val bubbles = (content["bubbles"] as List<*>).map {
             val bubble = it as Map<*, *>
             Bubble(
@@ -233,13 +212,22 @@ private class WidgetDrawing(
         // Worked out in pixels, because the light is.
         packBubbles(
             bubbles,
-            area.width().toDouble() * scale,
-            area.height().toDouble() * scale,
+            width.toDouble() * scale,
+            height.toDouble() * scale,
             largest = 50.0 * scale,
         )
-        canvas.save()
-        canvas.scale(1 / scale, 1 / scale)
-        canvas.translate(area.left * scale, area.top * scale)
+        // Shadows need room, mostly below.
+        val left = bubbles.minOf { it.x - it.radius * 1.12 }
+        val top = bubbles.minOf { it.y - it.radius } - scale
+        val right = bubbles.maxOf { it.x + it.radius * 1.12 }
+        val bottom = bubbles.maxOf { it.y + it.radius * 1.36 }
+        val bitmap = Bitmap.createBitmap(
+            ceil(right - left).toInt(),
+            ceil(bottom - top).toInt(),
+            Bitmap.Config.ARGB_8888
+        )
+        val canvas = Canvas(bitmap)
+        canvas.translate(-left.toFloat(), -top.toFloat())
         val image = Paint(Paint.FILTER_BITMAP_FLAG)
         for (bubble in bubbles) {
             val x = bubble.x.toFloat()
@@ -260,7 +248,7 @@ private class WidgetDrawing(
             val glyph = String(Character.toChars(bubble.icon))
             canvas.drawText(glyph, x, y - (metrics.ascent + metrics.descent) / 2, icon)
         }
-        canvas.restore()
+        return bitmap
     }
 
     private fun drawShadow(canvas: Canvas, x: Float, y: Float, radius: Float, isDark: Boolean, isClear: Boolean) {

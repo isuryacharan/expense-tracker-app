@@ -32,8 +32,8 @@ Play Store release, no iOS version, no backend, no login.
 - permission_handler for the SMS and notification permissions
 - Notifications: Kotlin receivers and alarms start `backgroundMain` in `lib/main.dart` without a screen, or
   ask the open app (`SpendingUpdate.kt`). Both use the same code as Overview, so the numbers match
-- The home screen widget (`TodayWidget.kt`) is one picture drawn in Kotlin, because widgets can't use the
-  app's fonts or shader. `GlassBubble.kt` repeats the light of `shaders/bubble.frag`; keep them alike
+- The home screen widget (`TodayWidget.kt`) shows pictures drawn in Kotlin, because widgets can't use the app's
+  fonts or shader. The launcher lays them out, so a new size must never need the app. `GlassBubble.kt` repeats the light of `shaders/bubble.frag`; keep them alike
 - `tool/icon/draw.py` draws the app and notification icons
 - Drift on SQLite3MultipleCiphers (set under `hooks` in `pubspec.yaml`), which replaced SQLCipher in
   Drift's docs. The key is in flutter_secure_storage
