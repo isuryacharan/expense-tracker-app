@@ -49,6 +49,8 @@ Play Store release, no iOS version, no backend, no login.
 - Category model: MiniLM (Apache-2.0, frozen) run by flutter_onnxruntime, plus a small layer in Dart
   (`lib/categories`) that learns from the owner's choices. `tool/category_model/train.py` makes the
   files in `assets/category_model`. Run it again after changing `names.txt` or the `Category` enum
+- `android/key.properties` (never committed) points to the release key. Without it, release builds use the
+  debug key and can't update an installed release. Raise the version in `pubspec.yaml` for each release
 
 Check the current Flutter and package docs before using an API. Add packages with
 `flutter pub add <package>`, and only when a milestone needs them.
