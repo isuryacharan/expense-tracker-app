@@ -9,6 +9,7 @@ class FakeNotifications implements SpendingNotifications {
   int requests = 0;
   NotificationText? today;
   NotificationText? report;
+  WidgetContent? widget;
   Future<void> Function(UpdateRequest request)? onUpdate;
 
   @override
@@ -28,6 +29,12 @@ class FakeNotifications implements SpendingNotifications {
 
   @override
   Future<void> showReport(NotificationText text) async => report = text;
+
+  @override
+  Future<void> showWidget(WidgetContent content) async => widget = content;
+
+  @override
+  Future<void> addWidget() async => saved = saved.copyWith(hasWidget: true);
 
   @override
   Future<void> listen(Future<void> Function(UpdateRequest request) onUpdate) async =>

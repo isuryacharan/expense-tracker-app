@@ -50,6 +50,14 @@ Future<void> showNotificationSheet(
                   onSelected: (index) => controller.setReportHour(_reportHours[index]),
                 ),
               ),
+            if (controller.settings.canAddWidget && !controller.settings.hasWidget)
+              AppRow(
+                leading: const IconOrb(AppIcons.houseLine, color: Color(0xFF12A093)),
+                title: 'Home screen widget',
+                subtitle: 'Today’s spending without opening the app',
+                trailing: const Icon(AppIcons.plusBold, size: 18),
+                onTap: controller.addWidget,
+              ),
             AppRow(
               leading: IconOrb(AppIcons.lightning, color: AppColors.of(context).soft),
               title: 'Not arriving?',

@@ -27,12 +27,17 @@ internal class SpendingNotifications(private val context: Context) {
     private val reportHour get() = saved.getInt("reportHour", 22)
     val isAllowed get() = manager.areNotificationsEnabled()
 
+    /** Whether something on the phone shows today's spending all the time. */
+    val followsToday get() = (showsToday && isAllowed) || TodayWidget.isPlaced(context)
+
     fun settings(): Map<String, Any> = mapOf(
         "showsToday" to showsToday,
         "sendsReport" to sendsReport,
         "reportHour" to reportHour,
         "isAllowed" to isAllowed,
         "wasAsked" to saved.getBoolean("wasAsked", false),
+        "hasWidget" to TodayWidget.isPlaced(context),
+        "canAddWidget" to TodayWidget.canBeAdded(context),
     )
 
     fun save(settings: Map<String, Any>) {
@@ -99,7 +104,7 @@ internal class SpendingNotifications(private val context: Context) {
     fun setAlarms() {
         setAlarm(ScheduleReceiver.REPORT, sendsReport, nextTime(reportHour))
         // Today's spending starts again at zero.
-        setAlarm(ScheduleReceiver.MIDNIGHT, showsToday, nextTime(0))
+        setAlarm(ScheduleReceiver.MIDNIGHT, followsToday, nextTime(0))
     }
 
     private fun setAlarm(action: String, isOn: Boolean, time: Long) {

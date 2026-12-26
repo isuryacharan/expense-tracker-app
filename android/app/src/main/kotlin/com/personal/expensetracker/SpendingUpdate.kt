@@ -19,6 +19,7 @@ import io.flutter.embedding.engine.dart.DartExecutor.DartEntrypoint
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 private const val REPORT_DAY = "reportDayMs"
 private const val SMS_ARRIVED = "smsArrivedMs"
@@ -28,9 +29,8 @@ private const val LONGEST_UPDATE_MS = 90_000L
 internal class SmsArrivedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intents.SMS_RECEIVED_ACTION) return
-        val notifications = SpendingNotifications(context)
         // The report reads the inbox itself.
-        if (!notifications.showsToday || !notifications.isAllowed) return
+        if (!SpendingNotifications(context).followsToday) return
         SpendingJob.schedule(context, SMS_ARRIVED, System.currentTimeMillis())
     }
 }
@@ -40,10 +40,11 @@ internal class ScheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val notifications = SpendingNotifications(context)
         if (intent.action != DISMISSED) notifications.setAlarms()
-        if (!notifications.isAllowed) return
         if (intent.action == REPORT) {
-            SpendingJob.schedule(context, REPORT_DAY, System.currentTimeMillis())
-        } else if (notifications.showsToday) {
+            if (notifications.isAllowed) {
+                SpendingJob.schedule(context, REPORT_DAY, System.currentTimeMillis())
+            }
+        } else if (notifications.followsToday) {
             SpendingJob.schedule(context, null, 0)
         }
     }
@@ -72,8 +73,12 @@ internal class SpendingJob : JobService() {
         fun schedule(context: Context, key: String?, time: Long) {
             val jobs = context.getSystemService(JobScheduler::class.java)
             fun job(isExpedited: Boolean): JobInfo {
-                // The report has its own id, so that a message doesn't replace it.
-                val id = if (key == REPORT_DAY) 2 else 1
+                // A job replaces a waiting one with the same id, which must not lose its reason.
+                val id = when (key) {
+                    SMS_ARRIVED -> 1
+                    REPORT_DAY -> 2
+                    else -> 3
+                }
                 val builder = JobInfo.Builder(id, ComponentName(context, SpendingJob::class.java))
                 if (key != null) {
                     builder.setExtras(PersistableBundle().apply { putLong(key, time) })
@@ -100,6 +105,7 @@ internal object SpendingUpdate {
     private var current: Work? = null
     private var engine: FlutterEngine? = null
     private var sms: SmsChannels? = null
+    private var notifications: NotificationChannels? = null
     private val giveUp = Runnable { finish() }
 
     /** The open app, while it can do updates itself. */
@@ -136,7 +142,7 @@ internal object SpendingUpdate {
         this.engine = engine
         val messenger = engine.dartExecutor.binaryMessenger
         sms = SmsChannels(context, messenger)
-        NotificationChannels(context, messenger)
+        notifications = NotificationChannels(context, messenger)
         engine.dartExecutor.executeDartEntrypoint(
             DartEntrypoint(loader.findAppBundlePath(), "backgroundMain")
         )
@@ -148,6 +154,8 @@ internal object SpendingUpdate {
         main.removeCallbacks(giveUp)
         sms?.close()
         sms = null
+        notifications?.close()
+        notifications = null
         engine?.destroy()
         engine = null
         work.onDone()
@@ -156,11 +164,12 @@ internal object SpendingUpdate {
 
 /** Connects lib/notifications/spending_notifications.dart to [SpendingNotifications]. */
 internal class NotificationChannels(
-    context: Context,
+    private val context: Context,
     messenger: BinaryMessenger,
 ) : MethodChannel.MethodCallHandler {
     private val notifications = SpendingNotifications(context)
     private val channel = MethodChannel(messenger, "expense_tracker/notifications")
+    private val drawing = Executors.newSingleThreadExecutor()
 
     init {
         channel.setMethodCallHandler(this)
@@ -169,6 +178,7 @@ internal class NotificationChannels(
     fun close() {
         channel.setMethodCallHandler(null)
         if (SpendingUpdate.app === channel) SpendingUpdate.app = null
+        drawing.shutdown()
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -184,6 +194,20 @@ internal class NotificationChannels(
             }
             "showReport" -> {
                 notifications.showReport(call.arguments()!!)
+                result.success(null)
+            }
+            "showWidget" -> {
+                val content = call.arguments<Map<String, Any>>()!!
+                drawing.execute {
+                    try {
+                        TodayWidget.show(context, content)
+                    } finally {
+                        Handler(Looper.getMainLooper()).post { result.success(null) }
+                    }
+                }
+            }
+            "addWidget" -> {
+                TodayWidget.add(context)
                 result.success(null)
             }
             "listen" -> {

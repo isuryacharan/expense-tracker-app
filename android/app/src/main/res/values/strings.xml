@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="today_widget">Today’s spending</string>
+    <string name="today_widget_description">What you spent today, updated with each payment</string>
+</resources>

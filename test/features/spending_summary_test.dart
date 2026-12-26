@@ -178,6 +178,16 @@ void main() {
       ));
     });
 
+    test('give the widget a bubble for each of the largest categories', () {
+      final widget = widgetContent(transactions, categoryOf, now);
+      expect((widget.amount, widget.month), ('₹1,271', '₹1,971 in January'));
+      expect(widget.bubbles.map((b) => b.weight), [64000, 60050, 2000, 1000]);
+      expect(widget.bubbles.map((b) => b.isClear), [false, false, true, false]);
+      final empty = widgetContent(const [], categoryOf, now);
+      expect(empty.amount, '₹0');
+      expect(empty.bubbles.every((b) => b.isClear && b.icon == 0), isTrue);
+    });
+
     test('say yesterday when the report is shown after midnight', () {
       expect(
         reportText(transactions, categoryOf, now, DateTime(2026, 1, 6, 0, 5)).title,

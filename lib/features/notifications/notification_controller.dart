@@ -7,7 +7,7 @@ import '../../sms/sms_reader.dart';
 import '../transactions/transaction_list_controller.dart';
 import 'spending_text.dart';
 
-/// Keeps the notifications in step with the transactions while the app is open.
+/// Keeps the notifications and the widget in step with the transactions while the app is open.
 class NotificationController extends ChangeNotifier {
   NotificationController(this._notifications, this._transactions) {
     _transactions.addListener(_scheduleToday);
@@ -18,6 +18,7 @@ class NotificationController extends ChangeNotifier {
   final TransactionListController _transactions;
   Timer? _timer;
   NotificationText? _shown;
+  String? _shownWidget;
   bool _disposed = false;
 
   NotificationSettings settings = const NotificationSettings();
@@ -26,9 +27,11 @@ class NotificationController extends ChangeNotifier {
   bool get sendsReport => settings.isAllowed && settings.sendsReport;
 
   Future<void> _start() async {
-    await _notifications.listen(
-      (request) => updateNotifications(_transactions, _notifications, request),
-    );
+    await _notifications.listen((request) async {
+      await updateNotifications(_transactions, _notifications, request);
+      // The reason can be a new widget.
+      await reload();
+    });
     await reload();
     // The report is on from the start, so ask once.
     if (_disposed || settings.isAllowed || settings.wasAsked) return;
@@ -52,6 +55,8 @@ class NotificationController extends ChangeNotifier {
 
   Future<void> setReportHour(int hour) => _change(settings.copyWith(reportHour: hour), true);
 
+  Future<void> addWidget() => _notifications.addWidget();
+
   Future<void> _change(NotificationSettings changed, bool needsPermission) async {
     await _notifications.save(changed);
     if (needsPermission && !settings.isAllowed) await _notifications.requestPermission();
@@ -70,9 +75,15 @@ class NotificationController extends ChangeNotifier {
     final text = showsToday
         ? todayText(transactions, _transactions.categoryOf, DateTime.now())
         : null;
-    if (text == _shown) return;
-    _shown = text;
-    unawaited(_notifications.showToday(text));
+    if (text != _shown) {
+      _shown = text;
+      unawaited(_notifications.showToday(text));
+    }
+    if (!settings.hasWidget) return;
+    final widget = widgetContent(transactions, _transactions.categoryOf, DateTime.now());
+    if ('${widget.toMap()}' == _shownWidget) return;
+    _shownWidget = '${widget.toMap()}';
+    unawaited(_notifications.showWidget(widget));
   }
 
   @override
@@ -94,8 +105,12 @@ Future<void> updateNotifications(
   await controller.catchUp();
   final transactions = controller.transactions!;
   final now = DateTime.now();
-  if ((await notifications.settings()).showsToday) {
+  final settings = await notifications.settings();
+  if (settings.showsToday) {
     await notifications.showToday(todayText(transactions, controller.categoryOf, now));
+  }
+  if (settings.hasWidget) {
+    await notifications.showWidget(widgetContent(transactions, controller.categoryOf, now));
   }
   if (request.reportDay case final day?) {
     await notifications.showReport(reportText(transactions, controller.categoryOf, day, now));

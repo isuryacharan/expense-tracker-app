@@ -8,6 +8,7 @@ import 'package:expense_tracker/features/home_screen.dart';
 import 'package:expense_tracker/features/transactions/category_picker.dart';
 import 'package:expense_tracker/features/transactions/transaction_format.dart';
 import 'package:expense_tracker/features/transactions/transaction_rows.dart';
+import 'package:expense_tracker/notifications/spending_notifications.dart';
 import 'package:expense_tracker/parsing/categorise.dart' show Category;
 import 'package:expense_tracker/main.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
@@ -154,6 +155,31 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 1));
       expect(notifications.today, isNull);
+    });
+
+    testWidgets('the widget follows the payments once it is on the home screen', (tester) async {
+      notifications.saved = const NotificationSettings(canAddWidget: true);
+      await openSheet(tester);
+      await tester.tap(find.text('Home screen widget'));
+      await tester.pumpAndSettle();
+      expect(notifications.widget, isNull);
+
+      // Android asks for an update when the widget is placed.
+      unawaited(notifications.onUpdate!((reportDay: null, smsArrivedAt: null)));
+      for (var i = 0; i < 20 && notifications.widget == null; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(notifications.widget?.amount, '₹5');
+      await settle(tester);
+      expect(find.text('Home screen widget'), findsNothing);
+
+      final next = today(2, 'Rs 60.00 debited from A/c XX1234 to DEMO SHOP');
+      reader.inbox = [next, ...reader.inbox];
+      reader.incomingController.add(next);
+      await tester.pump(const Duration(seconds: 1));
+      await settle(tester);
+      await tester.pump(const Duration(seconds: 1));
+      expect(notifications.widget?.amount, '₹65');
     });
 
     testWidgets('the report can move to another hour or stop', (tester) async {
