@@ -7,11 +7,12 @@ import 'dart:math';
 import 'package:expense_tracker/categories/category_suggester.dart';
 import 'package:expense_tracker/data/encrypted_database.dart';
 import 'package:expense_tracker/main.dart';
-import 'package:expense_tracker/notifications/spending_notifications.dart';
 import 'package:expense_tracker/sms/sms_message.dart';
 import 'package:expense_tracker/sms/sms_reader.dart';
 import 'package:expense_tracker/ui/bubble_painting.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../no_notifications.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,7 +30,7 @@ void main() {
       openDatabase: () async => (await openAppDatabase())!,
       deleteDatabase: deleteAppDatabase,
       loadSuggester: OnDeviceSuggester.load,
-      notifications: _NoNotifications(),
+      notifications: NoNotifications(),
     ),
   );
 }
@@ -81,26 +82,4 @@ class _MadeUpReader implements SmsReader {
   Future<SmsPermission> requestPermission() async => SmsPermission.granted;
   @override
   Future<void> openAppSettings() async {}
-}
-
-class _NoNotifications implements SpendingNotifications {
-  @override
-  Future<NotificationSettings> settings() async =>
-      const NotificationSettings(wasAsked: true, hasWidget: true);
-  @override
-  Future<void> save(NotificationSettings settings) async {}
-  @override
-  Future<void> requestPermission() async {}
-  @override
-  Future<void> showToday(NotificationText? text) async {}
-  @override
-  Future<void> showReport(NotificationText text) async {}
-  @override
-  Future<void> showWidget(WidgetContent content) async {}
-  @override
-  Future<void> addWidget() async {}
-  @override
-  Future<void> listen(Future<void> Function(UpdateRequest request) onUpdate) async {}
-  @override
-  Future<void> stopListening() async {}
 }

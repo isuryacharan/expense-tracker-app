@@ -62,6 +62,7 @@ Check the current Flutter and package docs before using an API. Add packages wit
 | `flutter test` | Unit and widget tests |
 | `flutter run` | Build, install and run the debug build |
 | `flutter run --release` | Build and install the offline release build |
+| `flutter run -t tool/demo/main.dart` | On an emulator: a few months of made-up payments, for screenshots |
 | `flutter run --release -t tool/perf/main.dart` | On an emulator: 6,000 made-up messages, logging every stall over 16 ms |
 
 ## Roadmap
