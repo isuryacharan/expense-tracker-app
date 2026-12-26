@@ -199,6 +199,10 @@ class AppDatabase extends _$AppDatabase {
   Future<SavedTransaction?> transactionById(int id) =>
       (select(transactions)..where((t) => t.id.equals(id))).getSingleOrNull();
 
+  /// Including duplicates.
+  Future<List<SavedTransaction>> transactionsFromSms(List<String> smsIds) =>
+      (select(transactions)..where((t) => t.smsId.isIn(smsIds))).get();
+
   Future<List<SavedTransaction>> duplicatesOf(int id) =>
       (select(transactions)..where((t) => t.duplicateOf.equals(id))).get();
 

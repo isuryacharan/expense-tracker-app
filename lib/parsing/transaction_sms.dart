@@ -1,25 +1,42 @@
-/// Decides whether an SMS reports a real money movement (or a failed attempt at one).
+/// Why a message isn't a transaction.
+enum SkipReason { otp, person, noAmount, notCompleted, reminder, advert, noAccount }
+
+/// Whether an SMS reports a real money movement (or a failed attempt at one).
+bool isLikelyTransactionSms(String sender, String body) => whySkipped(sender, body) == null;
+
+/// Returns null for a transaction. The word is what made it look like a reminder or an advert.
 ///
 /// The order matters: OTPs are rejected first, then messages from people. After that a message
 /// needs an amount, a completed-transaction word and a sign that a bank, card, wallet, UPI or
 /// FASTag is involved. Adverts and bill reminders often mention all three, so messages that look
 /// like those need stronger proof.
-bool isLikelyTransactionSms(String sender, String body) {
-  if (isOtpSms(body) || _isPersonalSender(sender)) return false;
+({SkipReason reason, String? word})? whySkipped(String sender, String body) {
+  if (isOtpSms(body)) return (reason: SkipReason.otp, word: null);
+  if (_isPersonalSender(sender)) return (reason: SkipReason.person, word: null);
 
   final fullText = body.replaceAll(RegExp(r'\s+'), ' ');
   final text = removeHypotheticals(fullText);
-  if (!_amount.hasMatch(text)) return false;
+  if (!_amount.hasMatch(text)) return (reason: SkipReason.noAmount, word: null);
 
   final hasMovement = _movement.hasMatch(text);
-  if (!hasMovement && !_attempt.hasMatch(text)) return false;
+  if (!hasMovement && !_attempt.hasMatch(text)) {
+    return (reason: SkipReason.notCompleted, word: null);
+  }
 
   final hasReference =
       _accountNumber.hasMatch(text) || _vehicle.hasMatch(text) || _paymentRef.hasMatch(text);
-  if (_reminder.hasMatch(fullText)) return hasReference && _accountMovement.hasMatch(text);
-  if (_promo.hasMatch(fullText)) return hasReference && hasMovement;
+  if (_reminder.firstMatch(fullText) case final match?) {
+    return hasReference && _accountMovement.hasMatch(text)
+        ? null
+        : (reason: SkipReason.reminder, word: match[0]);
+  }
+  if (_promo.firstMatch(fullText) case final match?) {
+    return hasReference && hasMovement ? null : (reason: SkipReason.advert, word: match[0]);
+  }
 
-  return hasReference || _financeWord.hasMatch(text) || _financeSender.hasMatch(sender);
+  return hasReference || _financeWord.hasMatch(text) || _financeSender.hasMatch(sender)
+      ? null
+      : (reason: SkipReason.noAccount, word: null);
 }
 
 /// Whether a message could tell the balance of the owner's account.

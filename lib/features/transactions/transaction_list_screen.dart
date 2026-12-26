@@ -10,6 +10,7 @@ import '../../ui/glass.dart';
 import '../accounts/account_filter_bar.dart';
 import 'cash_entry_screen.dart';
 import 'merge_selection.dart';
+import 'recent_messages_screen.dart';
 import 'to_sort_screen.dart';
 import 'transaction_list_controller.dart';
 import 'transaction_rows.dart';
@@ -80,6 +81,17 @@ class _TransactionListScreenState extends State<TransactionListScreen> with Merg
                 : PageBar(
                     showBack: false,
                     actions: [
+                      RoundButton(
+                        icon: AppIcons.question,
+                        tooltip: 'Missing a payment?',
+                        onPressed: () => _push(
+                          RecentMessagesScreen(
+                            reader: widget.reader,
+                            database: database,
+                            controller: controller,
+                          ),
+                        ),
+                      ),
                       if ((controller.transactions?.length ?? 0) > 1) buildSelectButton(),
                       RoundButton(
                         icon: AppIcons.plusBold,

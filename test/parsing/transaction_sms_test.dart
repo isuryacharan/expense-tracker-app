@@ -204,6 +204,22 @@ void main() {
     }
   });
 
+  test('says why a message is skipped', () {
+    const bank = 'AD-DEMOBK-S';
+    for (final (sender, body, reason) in [
+      (bank, '123456 is your OTP for Rs 500', SkipReason.otp),
+      ('+919999900000', 'I paid Rs 500 by UPI', SkipReason.person),
+      (bank, 'Your account was credited', SkipReason.noAmount),
+      (bank, 'Rs 500 is waiting in your account', SkipReason.notCompleted),
+      (bank, 'Payment of Rs 500 is overdue', SkipReason.reminder),
+      (bank, 'Offer: Rs 500 credited to your wallet', SkipReason.advert),
+      ('VM-DEMOSH-S', 'We received Rs 700', SkipReason.noAccount),
+    ]) {
+      expect(whySkipped(sender, body)?.reason, reason, reason: body);
+    }
+    expect(whySkipped(bank, 'Payment of Rs 500 is overdue')?.word, 'is overdue');
+  });
+
   group('isOtpSms', () {
     for (final (name, _, body) in otps) {
       test('detects: $name', () => expect(isOtpSms(body), isTrue));

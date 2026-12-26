@@ -588,6 +588,21 @@ void main() {
       expect(find.text('Couldn’t check for new messages'), findsNothing);
     });
 
+    testWidgets('explains what happened to recent messages', (tester) async {
+      reader.inbox = [
+        fakeDebit(0),
+        fakeSms(1, 'Offer: Rs 500 credited to your wallet'),
+        fakeSms(2, '123456 is your OTP for login'),
+      ];
+      await openApp(tester);
+      await tester.tap(find.byTooltip('Missing a payment?'));
+      await settle(tester);
+      expect(find.textContaining('Added: ₹1 on 5 Jan 2026\n'), findsOneWidget);
+      expect(find.textContaining('Skipped: looks like an advert (“Offer”)'), findsOneWidget);
+      expect(find.textContaining('Skipped: one-time code'), findsOneWidget);
+      expect(find.textContaining('123456'), findsNothing);
+    });
+
     testWidgets('recovers from a read error', (tester) async {
       reader.failReads = true;
       await openApp(tester);
