@@ -9,6 +9,7 @@ class FakeSmsReader implements SmsReader {
   SmsPermission requestResult = SmsPermission.granted;
   List<SmsMessage> inbox = [];
   bool failReads = false;
+  Error? readError;
   Completer<void>? readGate;
   int settingsOpened = 0;
   final readOffsets = <int>[];
@@ -32,6 +33,7 @@ class FakeSmsReader implements SmsReader {
   }) async {
     await readGate?.future;
     if (failReads) throw PlatformException(code: 'READ_FAILED');
+    if (readError case final error?) throw error;
     readOffsets.add(offset);
     readSince.add(since);
     return inbox

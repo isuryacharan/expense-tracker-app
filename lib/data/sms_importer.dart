@@ -15,6 +15,10 @@ typedef _Parsed = ({
   List<BalanceReportsCompanion> balances,
 });
 
+/// Android returned an empty inbox, although there were messages before. Privacy settings can do this
+/// while the permission still counts as granted.
+class InboxHidden implements Exception {}
+
 /// Copies transactions from the SMS inbox into the database.
 class SmsImporter {
   SmsImporter(this._reader, this._database);
@@ -52,6 +56,13 @@ class SmsImporter {
       parsed.add(batch.length < 50 ? _parse(batch) : await _parseInBackground(batch));
       if (batch.length < _batchSize) break;
       offset += batch.length;
+    }
+
+    // The newest message is always read again, so finding nothing at all is suspicious.
+    if (newest == null &&
+        state != null &&
+        (await _reader.getMessages(limit: 1, offset: 0)).isEmpty) {
+      throw InboxHidden();
     }
 
     // One transaction, so the app updates its screens once instead of after every batch.

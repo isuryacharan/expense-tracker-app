@@ -93,9 +93,16 @@ class _TransactionsBodyState extends State<TransactionsBody> {
               padding: const EdgeInsets.fromLTRB(16, 0, 4, 0),
               child: AppRow(
                 leading: const Icon(AppIcons.warningCircle, size: 22),
-                title: 'Couldn’t check for new messages',
+                title: controller.isInboxHidden
+                    ? 'Android isn’t sharing your messages'
+                    : 'Couldn’t check for new messages',
+                subtitle: controller.isInboxHidden
+                    ? 'In app settings, allow SMS again'
+                    : 'Error: ${controller.importError}',
                 maxTitleLines: 2,
-                trailing: PillButton('Try again', onPressed: controller.refresh),
+                trailing: controller.isInboxHidden
+                    ? PillButton('Settings', onPressed: controller.openAppSettings)
+                    : PillButton('Try again', onPressed: controller.refresh),
               ),
             ),
           ),

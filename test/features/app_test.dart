@@ -561,6 +561,33 @@ void main() {
       expect(find.byType(TransactionRow), findsNWidgets(2));
     });
 
+    testWidgets('says when Android hides the inbox or the import breaks', (tester) async {
+      reader.inbox = [fakeDebit(0)];
+      await openApp(tester);
+      final inbox = reader.inbox;
+      Future<void> refresh() async {
+        await tester.fling(find.text('₹1').last, const Offset(0, 400), 1000);
+        await tester.pumpAndSettle();
+      }
+
+      reader.inbox = [];
+      await refresh();
+      expect(find.text('Android isn’t sharing your messages'), findsOneWidget);
+      await tester.tap(find.text('Settings'));
+      expect(reader.settingsOpened, 1);
+
+      reader
+        ..inbox = inbox
+        ..readError = StateError('quotes a message');
+      await refresh();
+      expect(find.text('Error: StateError'), findsOneWidget);
+
+      reader.readError = null;
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Couldn’t check for new messages'), findsNothing);
+    });
+
     testWidgets('recovers from a read error', (tester) async {
       reader.failReads = true;
       await openApp(tester);

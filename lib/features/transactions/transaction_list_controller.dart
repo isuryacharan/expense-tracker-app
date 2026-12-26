@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../../categories/category_model.dart';
 import '../../categories/category_suggester.dart';
@@ -319,6 +320,12 @@ class TransactionListController extends ChangeNotifier {
   bool isFirstImport = true;
   bool importFailed = false;
 
+  /// Android returns no messages, although the permission is granted.
+  bool isInboxHidden = false;
+
+  /// The kind of error, without its text, which could quote a message.
+  String? importError;
+
   /// Completes when the transactions and their categories include everything in the inbox. The
   /// streams would only say so at some later moment.
   Future<void> catchUp() async {
@@ -331,12 +338,19 @@ class TransactionListController extends ChangeNotifier {
     await _updateSuggestions();
   }
 
+  Future<void> openAppSettings() => _reader.openAppSettings();
+
   Future<void> refresh() async {
     try {
       await _importer.import();
       importFailed = false;
-    } on Exception {
+      isInboxHidden = false;
+      importError = null;
+    } on Object catch (error) {
+      // Also an Error, which would otherwise look as if there were no new messages.
       importFailed = true;
+      isInboxHidden = error is InboxHidden;
+      importError = error is PlatformException ? error.code : '${error.runtimeType}';
     }
     if (_disposed) return;
     isFirstImport = false;
